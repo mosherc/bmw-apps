@@ -1,0 +1,19 @@
+[Unit]
+Description=bmw-snow-overlay: click-through GLES2 snowfall overlay on the centre display
+Requires=bmw-snow-overlay.socket
+After=winston.service bmw-snow-overlay.socket
+
+[Service]
+Environment=XDG_RUNTIME_DIR=/run/wayland
+User=root
+Group=mgu_wayland
+ExecStartPre=/bin/mkdir -p /var/opt/bmw-snow-overlay
+ExecStartPre=/bin/sh -c 'i=0; while [ ! -S /run/wayland/wayland-0 ]; do i=$((i+1)); [ $i -gt 120 ] && exit 1; sleep 1; done'
+ExecStart=/var/opt/bmw-snow-overlay/current/bmw-snow-overlay --socket /run/bmw-snow/snow.sock --state /var/opt/bmw-snow-overlay/state.json
+Restart=on-failure
+RestartSec=3
+TimeoutStartSec=150
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

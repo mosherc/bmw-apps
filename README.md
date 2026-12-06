@@ -1,0 +1,45 @@
+# bmw-snow
+
+G-force-reactive 60 fps falling snow across **all three BMW iDrive 7 (MGU) screens**:
+
+1. **Center Display (`1920×720`)** — Click-through transparent GPU overlay (`bmw-snow-overlay`) rendered over BMW Home, menus, and CarPlay. Never intercepts touches and automatically hides whenever the reversing/PDC camera appears.
+2. **Digital Instrument Cluster (`1920×720` `panel` or `1088×480` `map`)** — Transparent GLSL `effect` layer via `cluster-render`, floating directly over your stock gauges and CarPlay Maps on Cluster.
+3. **Windshield HUD (`800×480`)** — Transparent HUD snowfall via `cluster-render`, with **Parked only**, **Subtle while driving**, **Always on**, and automatic night dimming.
+
+## Physics & Features
+
+* **Live G-Force Sway (`CDS2`):** Turn **left** → snowflakes smoothly lean and sweep **to the right**; turn **right** → they sweep **to the left** (with critically-damped smoothing so potholes/bumps don't jitter, plus a *Swap left/right* toggle and 0–200% strength slider).
+* **Acceleration & Speed Wind (`Vehicle2` + `CDS2`):** Peaceful vertical drift while parked; accelerating and highway speeds smoothly increase wind rush and parallax streak.
+* **4-Layer 3D Depth & Color Palettes:** Classic White, Ice Blue, Cozy Warm, and Holiday Multi across 4 seamless parallax layers.
+* **Autostart on Boot:** Both the native center-screen overlay and the `bmw_snow` OAP app start automatically when the car wakes up.
+
+## Install via MGU Store
+
+1. Make sure [MGU Store](https://github.com/robertnisipeanu/mgu-store) and `cluster-render` (from `robertnisipeanu/idrive-apps`) are installed on your iDrive 7 head unit.
+2. In the car: **Store → Settings → Sources → Add GitHub repository**, enter `mosherc/bmw-snow`, and select **Releases**.
+3. Open **Snowfall** (`bmw_snow`) and press **Install** (the Store installs `bmw-snow-overlay` automatically).
+4. Restart the head unit via **Store → Settings → Restart head unit**.
+5. Open **Apps → Snowfall** to customize screens, intensity, colors, and G-force strength.
+
+## Browser Simulator (Preview on Mac/PC)
+
+Open `preview/index.html` in any browser to preview all three BMW screens with our exact shared `shader/snow.frag` shader, interactive lateral/longitudinal G sliders, auto curvy-road mode, and reversing-camera auto-hide testing.
+
+## Development & Tests
+
+```sh
+# Run JS physics, settings, signal decoder, and cluster-render tests
+node test/test_physics.js
+node test/test_settings.js
+node test/test_cluster_snow.js
+
+# Run native C state/IPC parser tests (macOS or Linux)
+make -C native/bmw-snow-overlay test-state
+
+# Build MGU Store release catalog (CI builds the x86-64 glibc <= 2.22 binary in Ubuntu 18.04)
+node tools/build_release.js
+```
+
+## License
+
+GPL-3.0-or-later. Wayland IVI protocol XMLs are MIT (COVESA `wayland-ivi-extension`); `cluster_render_client.js` is MPL-2.0.

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>bmw-snow — 3-Screen iDrive 7 G-Force Snowfall Simulator</title>
+<style>
+  :root {
+    --bg: #080b12;
+    --panel: #111622;
+    --border: #232c42;
+    --accent: #38bdf8;
+    --text: #e6edf7;
+    --muted: #8a97b0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(circle at top, #121a2d 0%, var(--bg) 65%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 12px; max-width: 1400px; margin: 0 auto 18px;
+  }
+  header h1 { font-size: 20px; font-weight: 600; letter-spacing: 0.2px; }
+  header h1 span { color: var(--accent); }
+  .pill {
+    font-size: 12px; color: #bfe8ff; background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(56, 189, 248, 0.35); padding: 4px 10px; border-radius: 999px;
+  }
+  .layout {
+    max-width: 1400px; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 330px; gap: 18px; align-items: start;
+  }
+  @media (max-width: 1050px) { .layout { grid-template-columns: 1fr; } }
+  .screens { display: flex; flex-direction: column; gap: 14px; }
+  .screen-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px; overflow: hidden;
+  }
+  .screen-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 8px; font-size: 12px; color: var(--muted);
+  }
+  .screen-head strong { color: var(--text); font-size: 13px; }
+  .viewport {
+    position: relative; width: 100%; border-radius: 10px; overflow: hidden;
+    background: #05070c; border: 1px solid #1d2538;
+  }
+  .viewport.hud { aspect-ratio: 800 / 320; max-width: 520px; margin: 0 auto; background: linear-gradient(180deg, #060a14 0%, #0d1525 100%); }
+  .viewport.wide { aspect-ratio: 1920 / 720; }
+  .viewport canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  }
+  .viewport canvas.snow { pointer-events: none; }
+  .cam-banner {
+    position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #1b2230, #0d111a); color: #facc15;
+    font-weight: 600; font-size: 16px; letter-spacing: 0.4px; z-index: 3;
+  }
+  .cam-banner.active { display: flex; }
+
+  .controls {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 16px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .section-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.9px;
+    color: var(--accent); margin-bottom: 6px; font-weight: 600;
+  }
+  .ctrl { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+  .ctrl-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  .ctrl-row .val { color: var(--accent); font-variant-numeric: tabular-nums; font-size: 12px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  select {
+    width: 100%; background: #0c101a; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 8px; font-size: 13px;
+  }
+  .btn-row { display: flex; gap: 8px; }
+  button {
+    flex: 1; background: #192236; color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  button.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #fff; }
+  button:hover { border-color: var(--accent); }
+  .telemetry {
+    background: #0b0f19; border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px; font-size: 12px; font-variant-numeric: tabular-nums;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  }
+  .telemetry div span { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; }
+  .hint { font-size: 11px; color: var(--muted); line-height: 1.4; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>bmw-snow</span> — iDrive 7 All-Screens G-Force Snowfall Simulator</h1>
+  <div class="pill">Shared GLSL ES 1.00 Shader • 60 fps • Click-Through Center + Cluster + HUD</div>
+</header>
+
+<div class="layout">
+  <div class="screens">
+    <div class="screen-card">
+      <div class="screen-head">
+        <strong>Windshield HUD (800×480 • cluster-render `hud`)</strong>
+        <span id="hudStatus">Active</span>
+      </div>
+      <div class="viewport hud">
+        <canvas id="hudBg" width="800" height="320"></canvas>
+        <canvas id="hudSnow" class="snow" width="800" height="320"></canvas>
+      </div>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-head">
+        <strong>Digital Instrument Cluster (1920×720 • cluster-render `panel` / `map`)</strong>
+        <span id="clusterStatus">Full cluster</span>
+      </div>
+      <div class="viewport wide">
+        <canvas id="clusterBg" width="960" height="360"></canvas>
+        <canvas id="clusterSnow" class="snow" width="960" height="360"></canvas>
+      </div>
+    </div>
+
+    <div class="screen-card">
+      <div class="screen-head">
+        <strong>Center Display (1920×720 • bmw-snow-overlay Winston IVI click-through)</strong>
+        <span id="centerStatus">Over CarPlay / Home</span>
+      </div>
+      <div class="viewport wide">
+        <canvas id="centerBg" width="960" height="360"></canvas>
+        <canvas id="centerSnow" class="snow" width="960" height="360"></canvas>
+        <div id="camBanner" class="cam-banner">REVERSING CAMERA ACTIVE (Yield Surface 0x197) — Center Snow Auto-Hidden</div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="controls">
+    <div>
+      <div class="section-title">Live G-Force & Driving Simulator</div>
+      <div class="btn-row" style="margin-bottom: 10px;">
+        <button id="btnAuto" class="active">Auto Curvy Road</button>
+        <button id="btnCam">Test Reverse Cam</button>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>Lateral G (Left Turn → Snow Right)</span><span class="val" id="latVal">+0.00 g</span></div>
+        <input id="latSlider" type="range" min="-1.1" max="1.1" step="0.02" value="0">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>Longitudinal G (Brake ↔ Accel)</span><span class="val" id="longVal">+0.00 g</span></div>
+        <input id="longSlider" type="range" min="-0.9" max="0.9" step="0.02" value="0">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>Vehicle Speed</span><span class="val" id="spdVal">35 mph</span></div>
+        <input id="spdSlider" type="range" min="0" max="120" step="1" value="35">
+      </div>
+    </div>
+
+    <div class="telemetry">
+      <div><span>Wind Angle</span><strong id="telAngle">0° straight</strong></div>
+      <div><span>Lateral Wind</span><strong id="telWind">0.00</strong></div>
+      <div><span>HUD Layer</span><strong id="telHud">Subtle</strong></div>
+      <div><span>Cluster Mode</span><strong id="telCluster">panel</strong></div>
+    </div>
+
+    <div>
+      <div class="section-title">Snow Style</div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>Intensity</span></div>
+        <select id="intensity">
+          <option value="0.30">Gentle flurries</option>
+          <option value="0.58" selected>Steady snow</option>
+          <option value="0.90">Blizzard</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>Color Theme</span></div>
+        <select id="palette">
+          <option value="0" selected>Classic White</option>
+          <option value="1">Ice Blue</option>
+          <option value="2">Cozy Warm</option>
+          <option value="3">Holiday Multi</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>Flake Size</span></div>
+        <select id="flakeSize">
+          <option value="0.72">Small</option>
+          <option value="1.00" selected>Medium</option>
+          <option value="1.35">Large</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>Brightness</span><span class="val" id="opVal">90%</span></div>
+        <input id="opSlider" type="range" min="20" max="100" step="10" value="90">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>G-Force Strength</span><span class="val" id="gsVal">100%</span></div>
+        <input id="gsSlider" type="range" min="0" max="200" step="20" value="100">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>Cluster Target</span></div>
+        <select id="clusterMode">
+          <option value="panel" selected>Full cluster (over gauges)</option>
+          <option value="map">Map area only</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span>Windshield HUD</span></div>
+        <select id="hudMode">
+          <option value="off">Off</option>
+          <option value="parked">Parked only</option>
+          <option value="subtle" selected>Subtle while driving</option>
+          <option value="on">Always on</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="hint">
+      Turn Auto Curvy Road off and drag <strong>Lateral G</strong> to the right (+g = turning left) to watch snowflakes smoothly lean and sweep to the right across all 3 screens with 4-layer 3D parallax.
+    </div>
+  </aside>
+</div>
+
+<script>
+const VERT_SRC = `
+attribute vec2 a_position;
+varying vec2 v_uv;
+void main() {
+    v_uv = vec2(a_position.x * 0.5 + 0.5, 0.5 - a_position.y * 0.5);
+    gl_Position = vec4(a_position, 0.0, 1.0);
+}`;
+
+/* Exact shared shader/snow.frag */
+const FRAG_SRC = `
+precision highp float;
+varying vec2 v_uv;
+uniform highp float u_time;
+uniform vec2 u_drift;
+uniform vec2 u_vel;
+uniform float u_aspect;
+uniform vec4 u_params;
+
+vec3 hash32(vec2 p) {
+    vec2 q = mod(p, 32.0);
+    vec3 p3 = fract(vec3(q.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yxz + 33.33);
+    return fract((p3.xxy + p3.yzz) * p3.zyx);
+}
+
+vec3 flakeColor(float palette, float seed, float depth) {
+    if (palette < 0.5) return mix(vec3(0.86, 0.93, 1.0), vec3(1.0, 1.0, 1.0), 0.55 + 0.45 * depth);
+    if (palette < 1.5) return mix(vec3(0.45, 0.78, 1.0), vec3(0.88, 0.96, 1.0), seed * 0.6 + depth * 0.4);
+    if (palette < 2.5) return mix(vec3(1.0, 0.84, 0.58), vec3(1.0, 0.97, 0.90), seed * 0.5 + depth * 0.5);
+    if (seed < 0.58) return vec3(0.97, 0.99, 1.0);
+    if (seed < 0.72) return vec3(0.42, 0.82, 1.0);
+    if (seed < 0.84) return vec3(1.0, 0.84, 0.36);
+    if (seed < 0.93) return vec3(1.0, 0.34, 0.38);
+    return vec3(0.32, 0.92, 0.58);
+}
+
+vec4 snowLayer(vec2 uv, float scale, float parallax, float baseFall, float depth,
+               float density, float sizeMul, float palette, vec2 leanDir, float streakAmt) {
+    vec2 p = uv * scale;
+    p.x -= u_drift.x * parallax;
+    p.y -= u_time * baseFall + u_drift.y * parallax;
+    vec2 cell = floor(p);
+    vec2 f = fract(p) - 0.5;
+    vec3 h = hash32(cell + vec2(depth * 17.0, depth * 31.0));
+    if (h.x > density) return vec4(0.0);
+    float phase = u_time * (1.1 + h.y * 1.4) + h.z * 6.28318;
+    vec2 jitter = vec2(
+        (h.y - 0.5) * 0.32 + sin(phase) * 0.08,
+        (h.z - 0.5) * 0.32 + cos(phase * 0.7) * 0.05
+    );
+    vec2 d = f - jitter;
+    float along = dot(d, leanDir);
+    vec2 perp = d - leanDir * along;
+    vec2 ds = perp + leanDir * (along / (1.0 + streakAmt * (0.35 + 0.55 * depth)));
+    float dist = length(ds);
+    float r = clamp((0.045 + 0.045 * h.y) * sizeMul * (0.72 + 0.48 * depth), 0.02, 0.125);
+    float core = smoothstep(r, r * 0.18, dist);
+    float ang = atan(ds.y, ds.x) + u_time * (0.4 + h.z * 0.8) * (h.y > 0.5 ? 1.0 : -1.0);
+    float star = 0.76 + 0.24 * cos(ang * 6.0);
+    float crystal = smoothstep(r * 1.22 * star, r * 0.22, dist);
+    float shape = mix(core, max(core, crystal * 0.88), depth * 0.8);
+    float halo = smoothstep(r * 1.9, r * 0.32, dist) * 0.26 * (0.4 + 0.6 * depth);
+    float twinkle = 0.82 + 0.18 * sin(u_time * (2.2 + h.x * 3.0) + h.y * 25.0);
+    float a = clamp((shape + halo) * twinkle * (0.38 + 0.62 * depth), 0.0, 1.0);
+    return vec4(flakeColor(palette, h.z, depth), a);
+}
+
+void main() {
+    float density = clamp(u_params.x, 0.0, 1.0);
+    float sizeMul = clamp(u_params.y, 0.35, 2.0);
+    float opacity = clamp(u_params.z, 0.0, 1.0);
+    float palette = u_params.w;
+    if (opacity <= 0.005 || density <= 0.005) { gl_FragColor = vec4(0.0); return; }
+    vec2 uv = vec2(v_uv.x * max(u_aspect, 0.5), v_uv.y);
+    vec2 vel = vec2(u_vel.x, max(0.35, u_vel.y));
+    float velMag = length(vel);
+    vec2 leanDir = vel / max(velMag, 0.001);
+    float streakAmt = clamp((velMag - 0.7) * 0.32, 0.0, 0.95);
+    vec4 l0 = snowLayer(uv, 18.0, 0.5, 0.45, 0.15, density * 0.95, sizeMul, palette, leanDir, streakAmt);
+    vec4 l1 = snowLayer(uv, 13.0, 1.0, 0.72, 0.42, density * 0.82, sizeMul, palette, leanDir, streakAmt);
+    vec4 l2 = snowLayer(uv,  9.5, 1.5, 1.05, 0.72, density * 0.68, sizeMul, palette, leanDir, streakAmt);
+    vec4 l3 = snowLayer(uv,  6.5, 2.0, 1.45, 1.00, density * 0.48, sizeMul, palette, leanDir, streakAmt);
+    vec3 col = vec3(0.0);
+    float a = 0.0;
+    col = mix(col, l0.rgb, l0.a); a = a + l0.a * (1.0 - a);
+    col = mix(col, l1.rgb, l1.a); a = a + l1.a * (1.0 - a);
+    col = mix(col, l2.rgb, l2.a); a = a + l2.a * (1.0 - a);
+    col = mix(col, l3.rgb, l3.a); a = a + l3.a * (1.0 - a);
+    gl_FragColor = vec4(col, clamp(a * opacity, 0.0, 1.0));
+}`;
+
+function createRenderer(canvas) {
+    const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false });
+    if (!gl) return null;
+    const mk = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        return s;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, mk(gl.VERTEX_SHADER, VERT_SRC));
+    gl.attachShader(prog, mk(gl.FRAGMENT_SHADER, FRAG_SRC));
+    gl.linkProgram(prog);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    const aPos = gl.getAttribLocation(prog, 'a_position');
+    return {
+        gl,
+        draw(t, driftX, driftY, velX, velY, aspect, density, size, opacity, palette, box) {
+            gl.viewport(0, 0, canvas.width, canvas.height);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            if (opacity <= 0.005) return;
+            if (box) gl.viewport(box.x, box.y, box.w, box.h);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            gl.useProgram(prog);
+            gl.uniform1f(gl.getUniformLocation(prog, 'u_time'), t);
+            gl.uniform2f(gl.getUniformLocation(prog, 'u_drift'), driftX, driftY);
+            gl.uniform2f(gl.getUniformLocation(prog, 'u_vel'), velX, velY);
+            gl.uniform1f(gl.getUniformLocation(prog, 'u_aspect'), aspect);
+            gl.uniform4f(gl.getUniformLocation(prog, 'u_params'), density, size, opacity, palette);
+            gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+            gl.enableVertexAttribArray(aPos);
+            gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+            gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+    };
+}
+
+function drawMockBackgrounds(speedMph) {
+    /* HUD mock */
+    const hc = document.getElementById('hudBg').getContext('2d');
+    hc.clearRect(0, 0, 800, 320);
+    hc.fillStyle = '#070b14'; hc.fillRect(0, 0, 800, 320);
+    hc.fillStyle = 'rgba(255,255,255,0.9)'; hc.font = '600 68px -apple-system,sans-serif';
+    hc.fillText(String(Math.round(speedMph)), 355, 220);
+    hc.fillStyle = '#60a5fa'; hc.font = '600 18px -apple-system,sans-serif';
+    hc.fillText('MPH', 376, 248);
+    hc.strokeStyle = 'rgba(56,189,248,0.5)'; hc.lineWidth = 3;
+    hc.strokeRect(275, 165, 52, 62);
+    hc.fillStyle = '#fff'; hc.font = '700 22px -apple-system,sans-serif'; hc.fillText('55', 288, 204);
+
+    /* Cluster mock (iDrive 7 Live Cockpit Professional) */
+    const cc = document.getElementById('clusterBg').getContext('2d');
+    cc.fillStyle = '#070a10'; cc.fillRect(0, 0, 960, 360);
+    /* Center map area */
+    cc.fillStyle = '#0d1626'; cc.fillRect(260, 50, 440, 260);
+    cc.strokeStyle = '#1e3a5f'; cc.lineWidth = 2;
+    for (let x = 280; x < 700; x += 55) { cc.beginPath(); cc.moveTo(x, 50); cc.lineTo(x - 30, 310); cc.stroke(); }
+    cc.strokeStyle = '#38bdf8'; cc.lineWidth = 5;
+    cc.beginPath(); cc.moveTo(480, 300); cc.lineTo(480, 170); cc.lineTo(540, 100); cc.stroke();
+    /* Left & right angled BMW gauge arcs */
+    cc.strokeStyle = '#e11d48'; cc.lineWidth = 6;
+    cc.beginPath(); cc.moveTo(75, 300); cc.lineTo(155, 85); cc.lineTo(255, 55); cc.stroke();
+    cc.beginPath(); cc.moveTo(885, 300); cc.lineTo(805, 85); cc.lineTo(705, 55); cc.stroke();
+    cc.fillStyle = '#f8fafc'; cc.font = '700 54px -apple-system,sans-serif';
+    cc.fillText(String(Math.round(speedMph)), 125, 210);
+    cc.fillStyle = '#94a3b8'; cc.font = '600 16px -apple-system,sans-serif';
+    cc.fillText('mph', 142, 236);
+    cc.fillStyle = '#f8fafc'; cc.font = '700 44px -apple-system,sans-serif';
+    cc.fillText('D4', 765, 208);
+
+    /* Center CarPlay / iDrive mock */
+    const mc = document.getElementById('centerBg').getContext('2d');
+    mc.fillStyle = '#0a0f1c'; mc.fillRect(0, 0, 960, 360);
+    mc.fillStyle = '#131c30'; mc.fillRect(16, 16, 62, 328);
+    mc.fillStyle = '#10213d'; mc.fillRect(96, 20, 490, 320);
+    mc.strokeStyle = '#38bdf8'; mc.lineWidth = 6;
+    mc.beginPath(); mc.moveTo(260, 330); cc.moveTo(0,0); mc.lineTo(310, 190); mc.lineTo(430, 80); mc.stroke();
+    mc.fillStyle = '#141b2b'; mc.fillRect(604, 20, 336, 152);
+    mc.fillStyle = '#141b2b'; mc.fillRect(604, 188, 336, 152);
+    mc.fillStyle = '#e2e8f0'; mc.font = '600 20px -apple-system,sans-serif';
+    mc.fillText('CarPlay • Waze / Apple Maps', 120, 56);
+    mc.fillText('Now Playing', 626, 60);
+    mc.fillStyle = '#94a3b8'; mc.font = '15px -apple-system,sans-serif';
+    mc.fillText('Winter Drive Mix', 626, 92);
+    mc.fillStyle = '#e2e8f0'; mc.font = '600 18px -apple-system,sans-serif';
+    mc.fillText('2022 BMW X3 • iDrive 7', 626, 230);
+    mc.fillStyle = '#38bdf8'; mc.font = '14px -apple-system,sans-serif';
+    mc.fillText('Center snow is 100% click-through', 626, 264);
+}
+
+const rHud = createRenderer(document.getElementById('hudSnow'));
+const rCluster = createRenderer(document.getElementById('clusterSnow'));
+const rCenter = createRenderer(document.getElementById('centerSnow'));
+
+let autoDrive = true;
+let camActive = false;
+let smoothLat = 0, smoothLong = 0, smoothSpd = 55;
+let driftX = 0, driftY = 0;
+let lastMs = performance.now();
+
+const $ = (id) => document.getElementById(id);
+$('btnAuto').onclick = () => { autoDrive = !autoDrive; $('btnAuto').classList.toggle('active', autoDrive); };
+$('btnCam').onclick = () => {
+    camActive = !camActive;
+    $('btnCam').classList.toggle('active', camActive);
+    $('camBanner').classList.toggle('active', camActive);
+    $('centerStatus').textContent = camActive ? 'Auto-hidden (reversing camera)' : 'Over CarPlay / Home';
+};
+['latSlider', 'longSlider', 'spdSlider'].forEach((id) => {
+    $(id).addEventListener('input', () => { autoDrive = false; $('btnAuto').classList.remove('active'); });
+});
+
+function wrap64(v) { const r = v % 64.0; return r < 0 ? r + 64.0 : r; }
+
+function frame(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) / 1000));
+    lastMs = now;
+    const t = (now / 1000) % 3600;
+
+    if (autoDrive) {
+        const gLat = Math.sin(t * 0.55) * 0.65 + Math.sin(t * 1.3) * 0.18;
+        const gLong = Math.cos(t * 0.42) * 0.25;
+        const spdMph = 38 + Math.sin(t * 0.35) * 18;
+        $('latSlider').value = gLat.toFixed(2);
+        $('longSlider').value = gLong.toFixed(2);
+        $('spdSlider').value = Math.round(spdMph);
+    }
+
+    const rawLat = parseFloat($('latSlider').value);
+    const rawLong = parseFloat($('longSlider').value);
+    const rawSpdMph = parseFloat($('spdSlider').value);
+    const rawSpdKmh = rawSpdMph / 0.621371;
+
+    smoothLat += (rawLat - smoothLat) * (1 - Math.exp(-dt / 0.18));
+    smoothLong += (rawLong - smoothLong) * (1 - Math.exp(-dt / 0.24));
+    smoothSpd += (rawSpdKmh - smoothSpd) * (1 - Math.exp(-dt / 0.35));
+
+    const gSens = parseFloat($('gsSlider').value) / 100;
+    const latEff = Math.abs(smoothLat) < 0.025 ? 0 : smoothLat;
+    const windX = Math.max(-5.5, Math.min(5.5, latEff * 3.4 * gSens));
+    const extraFall = Math.max(-0.45, Math.min(2.6, Math.min(1.6, (smoothSpd / 100) * 1.15) + smoothLong * 0.9 * gSens));
+    const velY = Math.max(0.25, 0.8 + extraFall);
+
+    driftX = wrap64(driftX + windX * dt);
+    driftY = wrap64(driftY + extraFall * dt);
+
+    const density = parseFloat($('intensity').value);
+    const palette = parseFloat($('palette').value);
+    const size = parseFloat($('flakeSize').value);
+    const opacity = parseFloat($('opSlider').value) / 100;
+    const clusterMode = $('clusterMode').value;
+    const hudMode = $('hudMode').value;
+
+    $('latVal').textContent = (rawLat >= 0 ? '+' : '') + rawLat.toFixed(2) + ' g';
+    $('longVal').textContent = (rawLong >= 0 ? '+' : '') + rawLong.toFixed(2) + ' g';
+    $('spdVal').textContent = Math.round(rawSpdMph) + ' mph';
+    $('opVal').textContent = Math.round(opacity * 100) + '%';
+    $('gsVal').textContent = Math.round(gSens * 100) + '%';
+
+    const ang = Math.round(Math.atan2(windX, velY) * 180 / Math.PI);
+    $('telAngle').textContent = Math.abs(ang) + '° ' + (ang > 2 ? 'right' : (ang < -2 ? 'left' : 'straight'));
+    $('telWind').textContent = (windX >= 0 ? '+' : '') + windX.toFixed(2);
+    $('telCluster').textContent = clusterMode;
+
+    drawMockBackgrounds(rawSpdMph);
+
+    const hudOp = hudMode === 'off' ? 0
+        : (hudMode === 'parked' ? (rawSpdKmh <= 3 ? opacity * 0.85 : 0)
+            : (hudMode === 'subtle' ? opacity * 0.35 : opacity * 0.75));
+    $('hudStatus').textContent = hudOp > 0 ? hudMode + ' (' + Math.round(hudOp * 100) + '%)' : 'Hidden';
+    $('telHud').textContent = hudOp > 0 ? hudMode : 'Off';
+
+    if (rHud) rHud.draw(t, driftX, driftY, windX, velY, 800 / 320, density * 0.72, size * 0.92, hudOp, palette);
+
+    $('clusterStatus').textContent = clusterMode === 'panel' ? 'Full cluster (panel)' : (clusterMode === 'map' ? 'Map area only' : 'Off');
+    if (rCluster) {
+        if (clusterMode === 'panel') {
+            rCluster.draw(t, driftX, driftY, windX, velY, 1920 / 720, density, size, opacity, palette);
+        } else if (clusterMode === 'map') {
+            rCluster.draw(t, driftX, driftY, windX, velY, 440 / 260, density, size, opacity, palette, { x: 260, y: 50, w: 440, h: 260 });
+        } else {
+            rCluster.draw(t, 0, 0, 0, 1, 1, 0, 1, 0, 0);
+        }
+    }
+
+    if (rCenter) {
+        rCenter.draw(t, driftX, driftY, windX, velY, 1920 / 720, density, size, camActive ? 0 : opacity, palette);
+    }
+
+    requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

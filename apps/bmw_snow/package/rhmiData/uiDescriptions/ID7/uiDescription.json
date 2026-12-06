@@ -1,0 +1,175 @@
+{
+  "schemaVersion": "1.3.0",
+  "containers": {
+    "1": {
+      "type": "state",
+      "name": "ST_OnlineApps_BmwSnow",
+      "components": {
+        "10": {
+          "type": "title",
+          "name": "snowTitle",
+          "properties": { "Visible": { "value": 1, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "SID_SNOW_TITLE", "type": "StringId" } }]
+        },
+        "20": {
+          "type": "label",
+          "name": "snowHeadScreens",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 0, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Screens", "type": "Text" } }]
+        },
+        "21": {
+          "type": "checkBox",
+          "name": "snowEnabled",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Snowfall enabled", "type": "Text" }, "eParam_RowSelected": { "value": true, "type": "Bool" } }]
+        },
+        "22": {
+          "type": "checkBox",
+          "name": "snowCenter",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Center screen (over Home, menus & CarPlay)", "type": "Text" }, "eParam_RowSelected": { "value": true, "type": "Bool" } }]
+        },
+        "23": {
+          "type": "dropDownMenu",
+          "name": "snowCluster",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "cells": {
+            "HeaderText": { "value": "Instrument cluster", "type": "Text" },
+            "SelectedItem": { "value": 0, "type": "UInt" }
+          },
+          "rows": [
+            { "ItemText": { "value": "Full cluster (over gauges)", "type": "Text" } },
+            { "ItemText": { "value": "Map area only", "type": "Text" } },
+            { "ItemText": { "value": "Off", "type": "Text" } }
+          ]
+        },
+        "24": {
+          "type": "dropDownMenu",
+          "name": "snowHud",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "cells": {
+            "HeaderText": { "value": "Windshield HUD", "type": "Text" },
+            "SelectedItem": { "value": 1, "type": "UInt" }
+          },
+          "rows": [
+            { "ItemText": { "value": "Off", "type": "Text" } },
+            { "ItemText": { "value": "Parked only (recommended)", "type": "Text" } },
+            { "ItemText": { "value": "Subtle while driving", "type": "Text" } },
+            { "ItemText": { "value": "Always on", "type": "Text" } }
+          ]
+        },
+        "25": {
+          "type": "label",
+          "name": "snowStatusScreens",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 0, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Screens: connecting...", "type": "Text" } }]
+        },
+        "30": {
+          "type": "label",
+          "name": "snowHeadLook",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 0, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Snow Style", "type": "Text" } }]
+        },
+        "31": {
+          "type": "dropDownMenu",
+          "name": "snowIntensity",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "cells": {
+            "HeaderText": { "value": "Intensity", "type": "Text" },
+            "SelectedItem": { "value": 1, "type": "UInt" }
+          },
+          "rows": [
+            { "ItemText": { "value": "Gentle flurries", "type": "Text" } },
+            { "ItemText": { "value": "Steady snow", "type": "Text" } },
+            { "ItemText": { "value": "Blizzard", "type": "Text" } }
+          ]
+        },
+        "32": {
+          "type": "dropDownMenu",
+          "name": "snowPalette",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "cells": {
+            "HeaderText": { "value": "Color theme", "type": "Text" },
+            "SelectedItem": { "value": 0, "type": "UInt" }
+          },
+          "rows": [
+            { "ItemText": { "value": "Classic White", "type": "Text" } },
+            { "ItemText": { "value": "Ice Blue", "type": "Text" } },
+            { "ItemText": { "value": "Cozy Warm", "type": "Text" } },
+            { "ItemText": { "value": "Holiday Multi", "type": "Text" } }
+          ]
+        },
+        "33": {
+          "type": "dropDownMenu",
+          "name": "snowFlakeSize",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "cells": {
+            "HeaderText": { "value": "Flake size", "type": "Text" },
+            "SelectedItem": { "value": 1, "type": "UInt" }
+          },
+          "rows": [
+            { "ItemText": { "value": "Small", "type": "Text" } },
+            { "ItemText": { "value": "Medium", "type": "Text" } },
+            { "ItemText": { "value": "Large", "type": "Text" } }
+          ]
+        },
+        "34": {
+          "type": "slider",
+          "name": "snowOpacity",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "rows": [{
+            "TextDescription": { "value": "Brightness: 100%", "type": "Text" },
+            "TextDescriptionVisible": { "value": true, "type": "Bool" },
+            "MiddleIndicatorVisible": { "value": false, "type": "Bool" },
+            "MinValue": { "value": 0, "type": "SInt" },
+            "MaxValue": { "value": 8, "type": "SInt" },
+            "NumberOfSteps": { "value": 8, "type": "SInt" }
+          }]
+        },
+        "40": {
+          "type": "label",
+          "name": "snowHeadPhysics",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 0, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "G-Force & Wind Physics", "type": "Text" } }]
+        },
+        "41": {
+          "type": "checkBox",
+          "name": "snowGforce",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "G-force sway (turn left blows snow right)", "type": "Text" }, "eParam_RowSelected": { "value": true, "type": "Bool" } }]
+        },
+        "42": {
+          "type": "slider",
+          "name": "snowGsens",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "rows": [{
+            "TextDescription": { "value": "G-Force Strength: 100%", "type": "Text" },
+            "TextDescriptionVisible": { "value": true, "type": "Bool" },
+            "MiddleIndicatorVisible": { "value": true, "type": "Bool" },
+            "MinValue": { "value": 0, "type": "SInt" },
+            "MaxValue": { "value": 10, "type": "SInt" },
+            "NumberOfSteps": { "value": 10, "type": "SInt" }
+          }]
+        },
+        "43": {
+          "type": "checkBox",
+          "name": "snowFlipLat",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Swap left / right G-force direction", "type": "Text" }, "eParam_RowSelected": { "value": false, "type": "Bool" } }]
+        },
+        "44": {
+          "type": "checkBox",
+          "name": "snowSpeedWind",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Speed wind boost", "type": "Text" }, "eParam_RowSelected": { "value": true, "type": "Bool" } }]
+        },
+        "45": {
+          "type": "label",
+          "name": "snowTelemetry",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 0, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Live: 0 mph | Lat +0.00g | Long +0.00g", "type": "Text" } }]
+        }
+      }
+    }
+  }
+}

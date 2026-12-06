@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "bmw_snow",
+  "version": "1.0.0",
+  "tree": "package",
+  "modules": [
+    "src/bmw_snow.js",
+    "src/settings.js",
+    "src/physics.js",
+    "src/snow_shader.js",
+    "src/cluster_snow.js",
+    "src/center_client.js",
+    "src/signals.js",
+    "src/cluster_render_client.js"
+  ],
+  "sdk": [
+    "oap-sdk/src/core/OnlineApp.js",
+    "oap-sdk/src/logging/logging",
+    "oap-sdk/src/someip/someipBuilders"
+  ],
+  "fastStart": true
+}

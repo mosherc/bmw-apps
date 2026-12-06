@@ -1,0 +1,6 @@
+.DS_Store
+dist/
+native/bmw-snow-overlay/build/
+*.tgz
+*.mgu
+node_modules/

@@ -1,0 +1,39 @@
+{
+  "name": "bmw_snow",
+  "version": "1.0.0",
+  "description": "60 fps G-force-reactive falling snow across the BMW iDrive 7 centre display, digital instrument cluster, and windshield HUD.",
+  "private": false,
+  "main": "javascript/runner.js",
+  "mguHmi": ["ID7"],
+  "mguAppStartType": "autostart",
+  "mguLocalOnly": true,
+  "oapAppSettings": {
+    "maxDiskUsage": 16777216,
+    "cpuLimit": 50,
+    "memoryThresholdKB": 131072,
+    "priority": "PRIO_LOW",
+    "visibility": "FOREGROUND",
+    "latencyClass": "FOREGROUND",
+    "loggingId": "SNOW",
+    "userLoginRequired": false,
+    "backgroundPriority": 180,
+    "someipManifest": "manifest.json"
+  },
+  "files": [
+    "config",
+    "rhmiData",
+    "package.json",
+    "npm-shrinkwrap.json",
+    "permissions.json",
+    "javascript",
+    "manifest.json"
+  ],
+  "dependencies": {
+    "oap-sdk": "24.10.2"
+  },
+  "engines": {
+    "node": ">=8.7.0"
+  },
+  "keywords": ["node", "BMW", "Online", "ConnectedDrive", "iDrive7"],
+  "license": "GPL-3.0-or-later"
+}
