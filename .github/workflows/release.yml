@@ -27,22 +27,19 @@ jobs:
   build-native:
     name: Build x86-64 glibc 2.22 Center Overlay (Ubuntu 18.04)
     runs-on: ubuntu-latest
-    container:
-      image: ubuntu:18.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install Wayland + GLES2 build deps
+      - name: Compile & verify bmw-snow-overlay in Ubuntu 18.04 container
         run: |
-          apt-get update
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential file binutils python3 \
-            libwayland-dev libwayland-bin libegl1-mesa-dev libgles2-mesa-dev
-      - name: Run native C state tests
-        run: make -C native/bmw-snow-overlay test-state
-      - name: Compile bmw-snow-overlay for BMW MGU (x86-64, glibc <= 2.22)
-        run: |
-          make -C native/bmw-snow-overlay target
-          make -C native/bmw-snow-overlay check-target
+          docker run --rm -v "$PWD:/work" -w /work ubuntu:18.04 bash -euc '
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+              build-essential file binutils python3 \
+              libwayland-dev libwayland-bin libegl1-mesa-dev libgles2-mesa-dev
+            make -C native/bmw-snow-overlay test-state
+            make -C native/bmw-snow-overlay target
+            make -C native/bmw-snow-overlay check-target
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: bmw-snow-overlay-bin
