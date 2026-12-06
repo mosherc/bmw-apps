@@ -64,9 +64,9 @@ function main() {
     const toolBin = path.join(TOOL_DIR, 'build', 'target', 'bmw-snow-overlay');
     const hasTool = !appOnly && fs.existsSync(toolBin);
     if (hasTool) {
-        const res = buildArtifact(TOOL_DIR, DIST);
+        const toolFile = buildArtifact(TOOL_DIR, DIST);
         const toolComp = JSON.parse(fs.readFileSync(path.join(TOOL_DIR, 'component.json'), 'utf8'));
-        const toolName = path.basename(res.file);
+        const toolName = path.basename(toolFile);
         components.push({
             id: toolComp.id,
             kind: 'tool',
@@ -75,8 +75,8 @@ function main() {
             version: toolComp.version,
             artifact: {
                 name: toolName,
-                size: fs.statSync(res.file).size,
-                sha256: sha256File(res.file),
+                size: fs.statSync(toolFile).size,
+                sha256: sha256File(toolFile),
                 url: toolName,
             },
             requires: toolComp.requires,
