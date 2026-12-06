@@ -200,6 +200,9 @@ static void l_op(void *d, struct ivi_controller_layer *l, wl_fixed_t o) { (void)
 static void l_rect(void *d, struct ivi_controller_layer *l, int32_t x, int32_t y, int32_t w, int32_t h) {
     (void)d; (void)l; (void)x; (void)y; (void)w; (void)h;
 }
+static void l_cfg(void *d, struct ivi_controller_layer *l, int32_t w, int32_t h) {
+    (void)d; (void)l; (void)w; (void)h;
+}
 static void l_int(void *d, struct ivi_controller_layer *l, int32_t v) { (void)d; (void)l; (void)v; }
 static void l_screen(void *d, struct ivi_controller_layer *l, struct wl_output *o) {
     (void)d; (void)l;
@@ -223,7 +226,14 @@ static void l_screen(void *d, struct ivi_controller_layer *l, struct wl_output *
 }
 static void l_destroyed(void *d, struct ivi_controller_layer *l) { (void)d; (void)l; listed = 0; }
 static const struct ivi_controller_layer_listener layer_listener = {
-    l_vis, l_op, l_rect, l_rect, l_int, l_screen, l_destroyed
+    .visibility = l_vis,
+    .opacity = l_op,
+    .source_rectangle = l_rect,
+    .destination_rectangle = l_rect,
+    .configuration = l_cfg,
+    .orientation = l_int,
+    .screen = l_screen,
+    .destroyed = l_destroyed,
 };
 
 /* ---------------- Output & Registry ---------------- */
