@@ -1,4 +1,8 @@
-# bmw-snow
+# bmw-apps
+
+Custom BMW iDrive 7 (MGU) apps and native overlays packaged for [MGU Store](https://github.com/robertnisipeanu/mgu-store).
+
+## Snowfall (`bmw_snow`)
 
 G-force-reactive 60 fps falling snow across **all three BMW iDrive 7 (MGU) screens**:
 
@@ -16,7 +20,7 @@ G-force-reactive 60 fps falling snow across **all three BMW iDrive 7 (MGU) scree
 ## Install via MGU Store
 
 1. Make sure [MGU Store](https://github.com/robertnisipeanu/mgu-store) and `cluster-render` (from `robertnisipeanu/idrive-apps`) are installed on your iDrive 7 head unit.
-2. In the car: **Store → Settings → Sources → Add GitHub repository**, enter `mosherc/bmw-snow`, and select **Releases**.
+2. In MGU Store (car or phone page): **Settings → Sources**, add `mosherc/bmw-apps` (channel: **Releases**).
 3. Open **Snowfall** (`bmw_snow`) and press **Install** (the Store installs `bmw-snow-overlay` automatically).
 4. Restart the head unit via **Store → Settings → Restart head unit**.
 5. Open **Apps → Snowfall** to customize screens, intensity, colors, and G-force strength.
