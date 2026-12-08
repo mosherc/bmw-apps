@@ -23,7 +23,7 @@ class ClusterSnow extends EventEmitter {
         super();
         const o = opts || {};
         this._log = o.log || { info: function () {}, warn: function () {} };
-        this._cr = o.client || new ClusterRender('bmw_snow', { path: o.socketPath });
+        this._cr = o.client || new ClusterRender('bmw_snow', o.socketPath);
         this._sizes = Object.assign({}, DEFAULT_SIZES);
         this._clusterRef = null;
         this._clusterTarget = null;

@@ -83,20 +83,31 @@ class BmwSnowApp extends OnlineApp {
         this._logFile = path.join(dataDir, 'snow.log');
         this._rhmiReady = false;
         this._rhmiPromise = null;
+        this._opening = null;
         this._store = new SettingsStore(path.join(dataDir, 'settings.json'), logger);
         this._cfg = this._store.load();
 
+        const diagLog = {
+            info: (m) => { logger.info(m); this._diag('INFO ' + m); },
+            warn: (m) => { logger.warn(m); this._diag('WARN ' + m); },
+            error: (m) => { logger.error(m); this._diag('ERR ' + m); },
+        };
+
         this._physics = new SnowPhysics();
-        this._signals = new CarSignals(someipBuilders, logger);
-        this._cluster = new ClusterSnow({ log: logger });
-        this._center = new CenterOverlayClient({ log: logger });
+        this._signals = new CarSignals(someipBuilders, diagLog);
+        this._cluster = new ClusterSnow({ log: diagLog });
+        this._center = new CenterOverlayClient({ log: diagLog });
 
         this._tickTimer = null;
         this._uiTimer = null;
         this._lastTickMs = Date.now();
         this._lastCenterSent = 0;
 
-        this._cluster.on('change', () => this._render());
+        this._cluster.on('change', () => {
+            this._diag('cluster change: connected=' + this._cluster.connected +
+                ' cluster=' + this._cluster.clusterState + ' hud=' + this._cluster.hudState);
+            this._render();
+        });
         this._center.on('change', () => this._render());
 
         this.on('initialized', () => {
@@ -323,8 +334,15 @@ class BmwSnowApp extends OnlineApp {
             }
         });
 
-        this._render();
-        return Promise.resolve();
+        const pushResources = (this._state && typeof this._state.updateResources === 'function')
+            ? Promise.resolve(this._state.updateResources()).catch((err) => {
+                this._diag('updateResources warn: ' + (err && err.message));
+            })
+            : Promise.resolve();
+
+        return pushResources.then(() => {
+            this._render();
+        });
     }
 
     _bindCheck(name, handler) {
@@ -383,22 +401,41 @@ class BmwSnowApp extends OnlineApp {
     _onEntryPointExecute(uuid) {
         this._diag('entryPointExecute uuid=' + uuid + ' hasRhmi=' + (!!this.rhmiApplication));
         if (this._shutdownPromise || !uuid) return Promise.resolve();
-        return this._waitForRhmi(5000)
+        if (this._opening) return this._opening;
+        this._opening = this._waitForRhmi(5000)
             .then((rhmi) => {
                 if (!rhmi) return undefined;
                 return this._ensureRhmiReady().then(() => {
                     this._sawForeground = true;
                     this._setVisible(true);
-                    const openFn = this.rhmiApplication.openEntryState
-                        ? () => this.rhmiApplication.openEntryState(uuid)
-                        : () => this.rhmiApplication.openState(STATE_NAME);
-                    return Promise.resolve(openFn())
+                    const updateRes = (this._state && typeof this._state.updateResources === 'function')
+                        ? Promise.resolve(this._state.updateResources()).catch(() => {})
+                        : Promise.resolve();
+                    const tryOpen = () => {
+                        if (this.rhmiApplication.openEntryState) {
+                            return Promise.resolve(this.rhmiApplication.openEntryState(uuid))
+                                .catch((err) => {
+                                    this._diag('openEntryState retry after remap: ' + (err && err.message));
+                                    return Promise.resolve(this.rhmiApplication.mapEntryState(uuid, this._state))
+                                        .then(() => this.rhmiApplication.openEntryState(uuid));
+                                });
+                        }
+                        return Promise.resolve(this.rhmiApplication.openState(STATE_NAME));
+                    };
+                    return updateRes
+                        .then(() => tryOpen())
+                        .then(() => {
+                            this._diag('entry state opened');
+                            this._render();
+                        })
                         .catch((err) => {
                             this._diag('openEntryState failed: ' + (err && err.message));
                             logger.warn('bmw_snow openEntryState failed: ' + (err && err.message));
                         });
                 });
-            });
+            })
+            .then(() => { this._opening = null; }, () => { this._opening = null; });
+        return this._opening;
     }
 
     _setVisible(visible) {
@@ -526,7 +563,7 @@ class BmwSnowApp extends OnlineApp {
 }
 
 const app = new BmwSnowApp();
-app._diag('calling app.start() v1.0.2');
+app._diag('calling app.start() v1.0.3');
 app.start().catch((err) => {
     app._diag('app.start() rejected: ' + (err && (err.stack || err.message || err)));
     logger.error('bmw_snow failed to start: ' + (err && err.message));
