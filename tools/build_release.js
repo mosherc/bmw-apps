@@ -46,10 +46,13 @@ function main() {
     fs.mkdirSync(DIST, { recursive: true });
     syncShaderJs();
 
+    const repoSlug = process.env.GITHUB_REPOSITORY || 'mosherc/bmw-apps';
+    const releaseBaseUrl = `https://github.com/${repoSlug}/releases/download/catalog`;
+
     /* 1. Pack bmw_snow OAP unit-build source package */
     const appManifest = link.readManifest(APP_DIR);
     const appRel = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'release.json'), 'utf8'));
-    const appArchiveName = `${appManifest.id}@${appManifest.version}.src.tgz`;
+    const appArchiveName = `${appManifest.id}@${appManifest.version}.tgz`;
     const appArchivePath = path.join(DIST, appArchiveName);
     const members = link.packSource(APP_DIR, appArchivePath);
 
@@ -77,12 +80,13 @@ function main() {
                 name: toolName,
                 size: fs.statSync(toolFile).size,
                 sha256: sha256File(toolFile),
-                url: toolName,
+                url: `${releaseBaseUrl}/${toolName}`,
             },
             requires: toolComp.requires,
             optional: !!toolComp.optional,
             uninstallable: true,
             mguHmi: toolComp.mguHmi || ['ID7'],
+            highest: toolComp.version,
         });
     } else if (!appOnly) {
         console.warn('NOTE: native/bmw-snow-overlay/build/target/bmw-snow-overlay not found; building app-only catalog.');
@@ -105,12 +109,13 @@ function main() {
             name: appArchiveName,
             size: fs.statSync(appArchivePath).size,
             sha256: sha256File(appArchivePath),
-            url: appArchiveName,
+            url: `${releaseBaseUrl}/${appArchiveName}`,
         },
         build: 'unit',
         requires: appRequires,
         uninstallable: true,
         mguHmi: appRel.mguHmi || ['ID7'],
+        highest: appRel.version,
     });
 
     const catalog = {
