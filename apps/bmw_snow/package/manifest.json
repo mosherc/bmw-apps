@@ -42,12 +42,8 @@
         "statusCarSpeed2": "rs"
       }
     },
-    "de.bmw.infotainment.vehicle.Vehicle": {
-      "instances": ["1"],
-      "attributes": {
-        "statusDayNightChangeOver": "rs"
-      }
-    }
+    "de.bmw.infotainment.vehicle.Vehicle": "*",
+    "de.bmw.infrastructure.EnvironmentalInformation": "*"
   },
   "services": {
     "de.bmw.infotainment.telematic.oap.AppStatus": {

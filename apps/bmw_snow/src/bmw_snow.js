@@ -80,6 +80,9 @@ class BmwSnowApp extends OnlineApp {
             path.join(process.cwd(), 'data'),
         ];
         const dataDir = dataCandidates.find((d) => fs.existsSync(d)) || dataCandidates[1];
+        this._logFile = path.join(dataDir, 'snow.log');
+        this._rhmiReady = false;
+        this._rhmiPromise = null;
         this._store = new SettingsStore(path.join(dataDir, 'settings.json'), logger);
         this._cfg = this._store.load();
 
@@ -110,32 +113,84 @@ class BmwSnowApp extends OnlineApp {
         });
     }
 
-    _appInitialized() {
-        logger.info('bmw_snow starting (all-screens snowfall + G-force physics)');
-        this._startEngine();
+    _diag(msg) {
+        try {
+            const line = new Date().toISOString() + ' ' + msg + '\n';
+            try {
+                const st = fs.statSync(this._logFile);
+                if (st.size > 65536) fs.writeFileSync(this._logFile, '');
+            } catch (e) { /* first write */ }
+            fs.appendFileSync(this._logFile, line);
+        } catch (e) { /* ignore */ }
+    }
 
-        if (!this.rhmiApplication) {
-            logger.info('bmw_snow: no RhmiApplication for this start reason; running headless');
-            return this.initialized();
-        }
+    _waitForRhmi(maxMs) {
+        if (this.rhmiApplication) return Promise.resolve(this.rhmiApplication);
+        const deadline = Date.now() + (maxMs || 15000);
+        return new Promise((resolve) => {
+            const poll = () => {
+                if (this.rhmiApplication || this._shutdownPromise) {
+                    resolve(this.rhmiApplication || null);
+                    return;
+                }
+                if (Date.now() >= deadline) {
+                    resolve(null);
+                    return;
+                }
+                setTimeout(poll, 100);
+            };
+            poll();
+        });
+    }
 
-        const foregroundStart = this._startedForeground();
-        return this._setupRhmi()
+    _ensureRhmiReady() {
+        if (this._rhmiReady) return Promise.resolve(true);
+        if (this._rhmiPromise) return this._rhmiPromise;
+        if (!this.rhmiApplication) return Promise.resolve(false);
+        this._rhmiPromise = this._setupRhmi()
             .then(() => this._registerEntryPoints())
             .then(() => {
-                if (foregroundStart) {
-                    this.registerActive();
-                }
-                return this.initialized();
+                this._rhmiReady = true;
+                this._diag('RHMI ready & entry point mapped');
+                return true;
             })
-            .then(() => {
-                if (foregroundStart) {
-                    this._sawForeground = true;
-                    this._setVisible(true);
+            .catch((err) => {
+                this._rhmiPromise = null;
+                this._diag('RHMI setup error: ' + (err && (err.stack || err.message || err)));
+                logger.error('bmw_snow RHMI setup failed: ' + (err && err.message));
+                return false;
+            });
+        return this._rhmiPromise;
+    }
+
+    _appInitialized() {
+        logger.info('bmw_snow starting (all-screens snowfall + G-force physics)');
+        this._diag('initialized event fired (startReason=' + this.startReason + ', hasRhmi=' + (!!this.rhmiApplication) + ')');
+        this._startEngine();
+
+        const foregroundStart = this._startedForeground();
+        return this._waitForRhmi(15000)
+            .then((rhmi) => {
+                if (!rhmi) {
+                    this._diag('no RhmiApplication after wait; running headless');
+                    return this.initialized();
                 }
-                const lastUuid = this.getLastExecutedEntryPointUuid &&
-                    this.getLastExecutedEntryPointUuid();
-                return lastUuid ? this._onEntryPointExecute(lastUuid) : undefined;
+                return this._ensureRhmiReady()
+                    .then(() => {
+                        if (foregroundStart) {
+                            this.registerActive();
+                        }
+                        return this.initialized();
+                    })
+                    .then(() => {
+                        if (foregroundStart) {
+                            this._sawForeground = true;
+                            this._setVisible(true);
+                        }
+                        const lastUuid = this.getLastExecutedEntryPointUuid &&
+                            this.getLastExecutedEntryPointUuid();
+                        return lastUuid ? this._onEntryPointExecute(lastUuid) : undefined;
+                    });
             });
     }
 
@@ -326,11 +381,24 @@ class BmwSnowApp extends OnlineApp {
     }
 
     _onEntryPointExecute(uuid) {
-        if (this._shutdownPromise || !this.rhmiApplication || !uuid) return Promise.resolve();
-        this._sawForeground = true;
-        this._setVisible(true);
-        return Promise.resolve(this.rhmiApplication.openState(STATE_NAME))
-            .catch((err) => logger.warn('bmw_snow openState failed: ' + (err && err.message)));
+        this._diag('entryPointExecute uuid=' + uuid + ' hasRhmi=' + (!!this.rhmiApplication));
+        if (this._shutdownPromise || !uuid) return Promise.resolve();
+        return this._waitForRhmi(5000)
+            .then((rhmi) => {
+                if (!rhmi) return undefined;
+                return this._ensureRhmiReady().then(() => {
+                    this._sawForeground = true;
+                    this._setVisible(true);
+                    const openFn = this.rhmiApplication.openEntryState
+                        ? () => this.rhmiApplication.openEntryState(uuid)
+                        : () => this.rhmiApplication.openState(STATE_NAME);
+                    return Promise.resolve(openFn())
+                        .catch((err) => {
+                            this._diag('openEntryState failed: ' + (err && err.message));
+                            logger.warn('bmw_snow openEntryState failed: ' + (err && err.message));
+                        });
+                });
+            });
     }
 
     _setVisible(visible) {
@@ -458,7 +526,9 @@ class BmwSnowApp extends OnlineApp {
 }
 
 const app = new BmwSnowApp();
+app._diag('calling app.start() v1.0.2');
 app.start().catch((err) => {
+    app._diag('app.start() rejected: ' + (err && (err.stack || err.message || err)));
     logger.error('bmw_snow failed to start: ' + (err && err.message));
 });
 

@@ -1,7 +1,7 @@
 {
   "id": "bmw-snow-overlay",
   "kind": "tool",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "title": "Snowfall Center Overlay",
   "description": "Click-through 60 fps GPU snowfall overlay across the BMW iDrive 7 centre display (Home, menus, and CarPlay; auto-hides for the reversing camera)",
   "mguHmi": ["ID7"],
