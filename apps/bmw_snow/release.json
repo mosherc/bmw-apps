@@ -3,13 +3,13 @@
   "kind": "app",
   "title": "Snowfall",
   "description": "60 fps G-force-reactive falling snow across the centre display, digital instrument cluster, and windshield HUD",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "build": "unit",
   "mguHmi": ["ID7"],
   "uninstallable": true,
   "requires": {
     "mgu-deploy": "0.6.9",
     "cluster-render": "0.8.0",
-    "bmw-snow-overlay": "1.0.0"
+    "bmw-snow-overlay": "1.0.1"
   }
 }

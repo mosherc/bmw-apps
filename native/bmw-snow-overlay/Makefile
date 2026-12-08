@@ -2,7 +2,7 @@
 CC       ?= gcc
 SCANNER  ?= wayland-scanner
 CFLAGS   ?= -O2 -Wall -Wextra -Werror -std=c11 -Isrc -Ibuild
-LDFLAGS  ?= -lwayland-client -lwayland-egl -lEGL -lGLESv2 -lm
+LDFLAGS  ?= -Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2 -lwayland-client -lwayland-egl -lEGL -lGLESv2 -lm
 
 BUILD    := build
 TARGET   := $(BUILD)/target/bmw-snow-overlay
@@ -42,6 +42,7 @@ $(TARGET): $(SRCS) $(PROTO_H) $(BUILD)/snow_frag.h | $(BUILD)/target
 
 check-target: $(TARGET)
 	@file $(TARGET) | grep -q "ELF 64-bit LSB.*x86-64" || (echo "ERROR: not x86-64 ELF" && exit 1)
+	@readelf -l $(TARGET) | grep -q "/lib/ld-linux-x86-64.so.2" || (echo "ERROR: wrong ELF interpreter (MGU requires /lib/ld-linux-x86-64.so.2)" && exit 1)
 	@echo "Checking NEEDED libraries..."
 	@readelf -d $(TARGET) | grep NEEDED
 	@echo "Checking GLIBC version symbols (must be <= 2.22 for BMW MGU)..."

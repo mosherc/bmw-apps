@@ -10,6 +10,7 @@
  */
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
@@ -73,7 +74,12 @@ class BmwSnowApp extends OnlineApp {
         this._sawForeground = false;
         this._shutdownPromise = null;
 
-        const dataDir = path.join(process.cwd(), 'data');
+        const dataCandidates = [
+            path.resolve(__dirname, '..', '..', 'data'),
+            path.resolve(process.cwd(), '..', 'data'),
+            path.join(process.cwd(), 'data'),
+        ];
+        const dataDir = dataCandidates.find((d) => fs.existsSync(d)) || dataCandidates[1];
         this._store = new SettingsStore(path.join(dataDir, 'settings.json'), logger);
         this._cfg = this._store.load();
 
@@ -96,18 +102,29 @@ class BmwSnowApp extends OnlineApp {
         });
         this.on('shutdown', (reason) => this._handleShutdown(reason));
         this.on('error', (err) => logger.warn('bmw_snow OnlineApp error: ' + (err && err.message)));
+        this.on('entryPointExecute', (uuid) => this._onEntryPointExecute(uuid));
+        this.on('changeVisibility', (data) => {
+            if (data && data.visible === false) {
+                this._setVisible(false);
+            }
+        });
     }
 
     _appInitialized() {
         logger.info('bmw_snow starting (all-screens snowfall + G-force physics)');
         this._startEngine();
 
+        if (!this.rhmiApplication) {
+            logger.info('bmw_snow: no RhmiApplication for this start reason; running headless');
+            return this.initialized();
+        }
+
         const foregroundStart = this._startedForeground();
         return this._setupRhmi()
             .then(() => this._registerEntryPoints())
             .then(() => {
-                if (this.on) {
-                    this.on('entryPointExecute', (uuid) => this._onEntryPointExecute(uuid));
+                if (foregroundStart) {
+                    this.registerActive();
                 }
                 return this.initialized();
             })
@@ -433,9 +450,16 @@ class BmwSnowApp extends OnlineApp {
         this._signals.stop();
         this._cluster.close();
         this._center.close();
-        this._shutdownPromise = Promise.resolve();
+        this._shutdownPromise = Promise.resolve()
+            .then(() => (this.destroyBundles ? this.destroyBundles().catch(() => {}) : undefined))
+            .then(() => process.exit(0));
         return this._shutdownPromise;
     }
 }
+
+const app = new BmwSnowApp();
+app.start().catch((err) => {
+    logger.error('bmw_snow failed to start: ' + (err && err.message));
+});
 
 module.exports = BmwSnowApp;
