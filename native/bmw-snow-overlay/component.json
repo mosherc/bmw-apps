@@ -20,6 +20,6 @@
     { "unit": "bmw-snow-overlay.service", "target": "multi-user.target" }
   ],
   "recmgr": ["bmw-snow-overlay"],
-  "crashNames": ["bmw-snow-overlay", "bmw-snow-overlay (deleted)"],
+  "crashNames": ["bmw-snow-overlay"],
   "restart": ["bmw-snow-overlay.service"]
 }
