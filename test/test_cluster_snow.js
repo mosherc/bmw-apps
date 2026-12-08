@@ -10,12 +10,27 @@ class MockClusterRender extends EventEmitter {
     constructor() {
         super();
         this.nextRef = 1;
+        this.assets = [];
+        this.pixelUploads = [];
+        this.binds = [];
         this.effects = [];
         this.uniforms = {};
         this.dropped = [];
     }
     connect() {}
     close() {}
+    asset(opts) {
+        const ref = this.nextRef++;
+        this.assets.push(Object.assign({ ref: ref }, opts));
+        return ref;
+    }
+    pixels(ref, rects, buf) {
+        this.pixelUploads.push({ ref: ref, rects: rects, len: buf ? buf.length : 0 });
+        return true;
+    }
+    bind(ref, sampler, assetRef) {
+        this.binds.push({ ref: ref, sampler: sampler, asset: assetRef });
+    }
     effect(opts) {
         const ref = this.nextRef++;
         this.effects.push(Object.assign({ ref: ref }, opts));
@@ -37,6 +52,11 @@ const physParked = { driftX: 1.2, driftY: 0.4, velX: 0.8, velY: 0.9, speedKmh: 0
 /* Connect & apply while parked -> creates BOTH panel (1920x720) and hud (800x480) */
 cs.apply(cfg, physParked, false);
 assert.strictEqual(mock.effects.length, 2, 'should create panel + hud layers when parked');
+assert.strictEqual(mock.assets.length, 2, 'should create r8 crystal atlas per target');
+assert.strictEqual(mock.assets[0].format, 'r8');
+assert.strictEqual(mock.pixelUploads[0].len, 256 * 256, 'atlas should be 256x256 r8');
+assert.strictEqual(mock.binds.length, 2, 'each layer should bind u_atlas');
+assert.strictEqual(mock.binds[0].sampler, 'u_atlas');
 assert.strictEqual(mock.effects[0].target, 'panel');
 assert.strictEqual(mock.effects[0].w, 1920);
 assert.strictEqual(mock.effects[0].h, 720);

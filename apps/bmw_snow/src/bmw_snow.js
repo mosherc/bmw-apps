@@ -563,7 +563,7 @@ class BmwSnowApp extends OnlineApp {
 }
 
 const app = new BmwSnowApp();
-app._diag('calling app.start() v1.0.3');
+app._diag('calling app.start() v1.0.4');
 app.start().catch((err) => {
     app._diag('app.start() rejected: ' + (err && (err.stack || err.message || err)));
     logger.error('bmw_snow failed to start: ' + (err && err.message));

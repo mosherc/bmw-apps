@@ -23,6 +23,7 @@ const DIST = path.join(REPO, 'dist');
 const APP_DIR = path.join(REPO, 'apps', 'bmw_snow');
 const TOOL_DIR = path.join(REPO, 'native', 'bmw-snow-overlay');
 const SHADER_FILE = path.join(REPO, 'shader', 'snow.frag');
+const KOMBI_SHADER_FILE = path.join(REPO, 'shader', 'snow_kombi.frag');
 const SHADER_JS = path.join(APP_DIR, 'src', 'snow_shader.js');
 const ICON_SRC = path.join(APP_DIR, 'package', 'rhmiData', 'variantGroups', 'Common', 'images', 'bmw_snow_icon.png');
 
@@ -32,11 +33,13 @@ function sha256File(filePath) {
 
 function syncShaderJs() {
     const src = fs.readFileSync(SHADER_FILE, 'utf8');
+    const kombiSrc = fs.readFileSync(KOMBI_SHADER_FILE, 'utf8');
     const out = '// SPDX-License-Identifier: GPL-3.0-or-later\n' +
-        '// Generated from shader/snow.frag\n' +
+        '// Generated from shader/snow.frag and shader/snow_kombi.frag\n' +
         '"use strict";\n\n' +
         'module.exports = {\n' +
         '    SNOW_FRAG_SRC: ' + JSON.stringify(src) + ',\n' +
+        '    SNOW_KOMBI_FRAG_SRC: ' + JSON.stringify(kombiSrc) + ',\n' +
         '};\n';
     fs.writeFileSync(SHADER_JS, out, 'utf8');
 }

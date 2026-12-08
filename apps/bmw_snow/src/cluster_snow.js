@@ -9,7 +9,8 @@
 
 const EventEmitter = require('events');
 const { ClusterRender } = require('./cluster_render_client.js');
-const { SNOW_FRAG_SRC } = require('./snow_shader.js');
+const { SNOW_KOMBI_FRAG_SRC, SNOW_FRAG_SRC } = require('./snow_shader.js');
+const { ATLAS_SIZE, buildFlakeAtlas } = require('./flake_atlas.js');
 const { visualParams, hudOpacityFor } = require('./settings.js');
 
 const DEFAULT_SIZES = {
@@ -28,6 +29,8 @@ class ClusterSnow extends EventEmitter {
         this._clusterRef = null;
         this._clusterTarget = null;
         this._hudRef = null;
+        this._assets = {};
+        this._atlasPixels = null;
         this._lastCfg = null;
         this._lastPhys = null;
         this._isNight = false;
@@ -39,6 +42,11 @@ class ClusterSnow extends EventEmitter {
             this.connected = true;
             this._updateTargetSizes(hello);
             this._log.info('bmw_snow: cluster-render ready');
+            /* Re-upload 64 KB r8 crystal atlas for any existing target assets after reconnect */
+            Object.keys(this._assets).forEach((t) => {
+                const aref = this._assets[t];
+                if (aref) this._cr.pixels(aref, null, this._getAtlas());
+            });
             if (this._lastCfg) {
                 this.apply(this._lastCfg, this._lastPhys, this._isNight);
             }
@@ -65,6 +73,34 @@ class ClusterSnow extends EventEmitter {
         this._cr.on('error', (err) => {
             this._log.warn('bmw_snow cluster-render error: ' + (err && (err.message || err)));
         });
+
+        this._cr.on('quarantine', (reason) => {
+            this._log.warn('bmw_snow cluster-render quarantine: ' + (reason || 'cleared'));
+        });
+    }
+
+    _getAtlas() {
+        if (!this._atlasPixels) {
+            this._atlasPixels = buildFlakeAtlas();
+        }
+        return this._atlasPixels;
+    }
+
+    _ensureAtlas(target) {
+        if (this._assets[target]) return this._assets[target];
+        const aref = this._cr.asset({
+            target: target,
+            format: 'r8',
+            w: ATLAS_SIZE,
+            h: ATLAS_SIZE,
+            sampling: 'bilinear',
+            wrap: 'clamp',
+        });
+        if (aref) {
+            this._assets[target] = aref;
+            this._cr.pixels(aref, null, this._getAtlas());
+        }
+        return aref;
     }
 
     connect() {
@@ -112,6 +148,7 @@ class ClusterSnow extends EventEmitter {
         if (this._clusterRef !== null && this._clusterTarget === target) return;
         this._dropCluster();
         const sz = this._sizes[target] || DEFAULT_SIZES[target];
+        const atlasRef = this._ensureAtlas(target);
         this._clusterTarget = target;
         this._clusterRef = this._cr.effect({
             target: target,
@@ -121,7 +158,7 @@ class ClusterSnow extends EventEmitter {
             y: 0,
             w: sz.w,
             h: sz.h,
-            fs: SNOW_FRAG_SRC,
+            fs: SNOW_KOMBI_FRAG_SRC || SNOW_FRAG_SRC,
             time: true,
             blend: 'alpha',
             contend: false,
@@ -129,12 +166,14 @@ class ClusterSnow extends EventEmitter {
             yield: true,
             visible: true,
         });
+        if (atlasRef) this._cr.bind(this._clusterRef, 'u_atlas', atlasRef);
         this._cr.uniform(this._clusterRef, 'u_aspect', sz.w / sz.h, { type: 'float' });
     }
 
     _ensureHudLayer() {
         if (this._hudRef !== null) return;
         const sz = this._sizes.hud || DEFAULT_SIZES.hud;
+        const atlasRef = this._ensureAtlas('hud');
         this._hudRef = this._cr.effect({
             target: 'hud',
             klass: 'overlay',
@@ -143,13 +182,14 @@ class ClusterSnow extends EventEmitter {
             y: 0,
             w: sz.w,
             h: sz.h,
-            fs: SNOW_FRAG_SRC,
+            fs: SNOW_KOMBI_FRAG_SRC || SNOW_FRAG_SRC,
             time: true,
             blend: 'alpha',
             contend: false,
             yield: true,
             visible: true,
         });
+        if (atlasRef) this._cr.bind(this._hudRef, 'u_atlas', atlasRef);
         this._cr.uniform(this._hudRef, 'u_aspect', sz.w / sz.h, { type: 'float' });
     }
 
