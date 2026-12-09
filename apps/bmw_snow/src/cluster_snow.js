@@ -159,7 +159,7 @@ class ClusterSnow extends EventEmitter {
             w: sz.w,
             h: sz.h,
             fs: SNOW_KOMBI_FRAG_SRC || SNOW_FRAG_SRC,
-            time: true,
+            time_fps: 30,
             blend: 'alpha',
             contend: false,
             guide_hold: false,
@@ -167,7 +167,7 @@ class ClusterSnow extends EventEmitter {
             visible: true,
         });
         if (atlasRef) this._cr.bind(this._clusterRef, 'u_atlas', atlasRef);
-        this._cr.uniform(this._clusterRef, 'u_aspect', sz.w / sz.h, { type: 'float' });
+        this._cr.uniform(this._clusterRef, 'u_aspect', [sz.w / sz.h]);
     }
 
     _ensureHudLayer() {
@@ -183,22 +183,22 @@ class ClusterSnow extends EventEmitter {
             w: sz.w,
             h: sz.h,
             fs: SNOW_KOMBI_FRAG_SRC || SNOW_FRAG_SRC,
-            time: true,
+            time_fps: 30,
             blend: 'alpha',
             contend: false,
             yield: true,
             visible: true,
         });
         if (atlasRef) this._cr.bind(this._hudRef, 'u_atlas', atlasRef);
-        this._cr.uniform(this._hudRef, 'u_aspect', sz.w / sz.h, { type: 'float' });
+        this._cr.uniform(this._hudRef, 'u_aspect', [sz.w / sz.h]);
     }
 
     _pushUniforms(ref, phys, vp, opacityOverride) {
         const p = phys || { driftX: 0, driftY: 0, velX: 0, velY: 0.8 };
         const op = opacityOverride !== undefined ? opacityOverride : vp.opacity;
-        this._cr.uniform(ref, 'u_drift', [p.driftX, p.driftY], { type: 'vec2' });
-        this._cr.uniform(ref, 'u_vel', [p.velX, p.velY], { type: 'vec2' });
-        this._cr.uniform(ref, 'u_params', [vp.density, vp.size, op, vp.paletteIndex], { type: 'vec4' });
+        this._cr.uniform(ref, 'u_drift', [p.driftX, p.driftY]);
+        this._cr.uniform(ref, 'u_vel', [p.velX, p.velY]);
+        this._cr.uniform(ref, 'u_params', [vp.density, vp.size, op, vp.paletteIndex]);
     }
 
     apply(cfg, phys, isNight) {

@@ -1,6 +1,6 @@
 {
   "name": "bmw_snow",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "60 fps G-force-reactive falling snow across the BMW iDrive 7 centre display, digital instrument cluster, and windshield HUD.",
   "private": false,
   "main": "javascript/runner.js",

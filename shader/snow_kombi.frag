@@ -120,5 +120,7 @@ void main() {
     col = mix(col, l1.rgb, l1.a); a = a + l1.a * (1.0 - a);
     col = mix(col, l2.rgb, l2.a); a = a + l2.a * (1.0 - a);
 
-    gl_FragColor = vec4(col, clamp(a * opacity, 0.0, 1.0));
+    float finalA = clamp(a * opacity, 0.0, 1.0);
+    if (finalA <= 0.004) discard;
+    gl_FragColor = vec4(col, finalA);
 }
