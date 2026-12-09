@@ -40,6 +40,7 @@ const UI_REFRESH_MS = 400;      /* Live telemetry label refresh while screen is 
 const COMP = {
     HEAD_SCREENS: 'snowHeadScreens',
     ENABLED: 'snowEnabled',
+    SYNC_PROFILES: 'snowSyncProfiles',
     CENTER: 'snowCenter',
     CLUSTER: 'snowCluster',
     HUD: 'snowHud',
@@ -109,6 +110,7 @@ class BmwSnowApp extends OnlineApp {
             this._render();
         });
         this._center.on('change', () => this._render());
+        this._signals.on('profile', (profileId) => this._onProfileChanged(profileId));
 
         this.on('initialized', () => {
             this._appInitialized()
@@ -288,6 +290,24 @@ class BmwSnowApp extends OnlineApp {
         this._render();
     }
 
+    _toggleSyncProfiles() {
+        const nextSync = !this._store.isSynced();
+        this._diag('syncProfiles -> ' + nextSync + ' (profile=' + (this._store.getProfileId() || 'unknown') + ')');
+        this._cfg = this._store.setSyncProfiles(nextSync);
+        this._pushAll(true);
+        this._render();
+    }
+
+    _onProfileChanged(profileId) {
+        const res = this._store.setProfile(profileId);
+        this._cfg = res.cfg;
+        this._diag('profile switched -> ' + profileId + ' synced=' + this._store.isSynced() + ' cfgChanged=' + res.changed);
+        if (res.changed) {
+            this._pushAll(true);
+        }
+        this._render();
+    }
+
     /* ---- RHMI ---- */
     _setupRhmi() {
         const rhmi = this.rhmiApplication;
@@ -304,6 +324,7 @@ class BmwSnowApp extends OnlineApp {
         }
 
         this._bindCheck(COMP.ENABLED, () => this._updateCfg({ enabled: !this._cfg.enabled }));
+        this._bindCheck(COMP.SYNC_PROFILES, () => this._toggleSyncProfiles());
         this._bindCheck(COMP.CENTER, () => this._updateCfg({ centerEnabled: !this._cfg.centerEnabled }));
         this._bindCheck(COMP.GFORCE, () => this._updateCfg({ gForceEnabled: !this._cfg.gForceEnabled }));
         this._bindCheck(COMP.FLIP_LAT, () => this._updateCfg({ flipLat: !this._cfg.flipLat }));
@@ -521,6 +542,7 @@ class BmwSnowApp extends OnlineApp {
         const on = c.enabled;
 
         this._setSelected(COMP.ENABLED, on);
+        this._setSelected(COMP.SYNC_PROFILES, this._store.isSynced());
         this._setSelected(COMP.CENTER, c.centerEnabled);
         this._setSelected(COMP.GFORCE, c.gForceEnabled);
         this._setSelected(COMP.FLIP_LAT, c.flipLat);
@@ -565,7 +587,7 @@ class BmwSnowApp extends OnlineApp {
 }
 
 const app = new BmwSnowApp();
-app._diag('calling app.start() v1.0.5');
+app._diag('calling app.start() v1.0.6');
 app.start().catch((err) => {
     app._diag('app.start() rejected: ' + (err && (err.stack || err.message || err)));
     logger.error('bmw_snow failed to start: ' + (err && err.message));

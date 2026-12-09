@@ -43,7 +43,12 @@
       }
     },
     "de.bmw.infotainment.vehicle.Vehicle": "*",
-    "de.bmw.infrastructure.EnvironmentalInformation": "*"
+    "de.bmw.infrastructure.EnvironmentalInformation": "*",
+    "de.bmw.infotainment.personalization.SessionManager": {
+      "instances": "*",
+      "attributes": "*",
+      "broadcasts": ["currentUserOnChange"]
+    }
   },
   "services": {
     "de.bmw.infotainment.telematic.oap.AppStatus": {

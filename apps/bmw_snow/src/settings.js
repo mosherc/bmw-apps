@@ -10,6 +10,8 @@ const INTENSITIES = ['gentle', 'steady', 'blizzard'];
 const PALETTES = ['white', 'ice', 'warm', 'holiday'];
 const FLAKE_SIZES = ['small', 'medium', 'large'];
 
+const PROFILE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:@+={}-]{0,127}$/;
+
 const INTENSITY_DENSITY = {
     gentle: 0.30,
     steady: 0.58,
@@ -42,6 +44,10 @@ function clampInt(val, lo, hi, fallback) {
     if (!Number.isFinite(n)) return fallback;
     const r = Math.round(n);
     return r < lo ? lo : (r > hi ? hi : r);
+}
+
+function validProfileId(id) {
+    return typeof id === 'string' && PROFILE_ID_RE.test(id) ? id : null;
 }
 
 function normalize(raw) {
@@ -85,32 +91,132 @@ function hudOpacityFor(cfg, speedKmh, isNight) {
     return base * 0.75 * nightMul;
 }
 
+function sameCfg(a, b) {
+    if (!a || !b) return false;
+    const keys = Object.keys(DEFAULTS);
+    for (let i = 0; i < keys.length; i++) {
+        if (a[keys[i]] !== b[keys[i]]) return false;
+    }
+    return true;
+}
+
+/**
+ * Profile-aware settings store (schema 2, backward-compatible with v1 flat JSON).
+ *
+ * - syncProfiles = true:  all BMW driver profiles read & modify `shared`.
+ * - syncProfiles = false: `shared` is frozen at the moment sync was turned off;
+ *                         each driver profile gets its own independent copy
+ *                         (seeded from frozen `shared` on first use) and edits
+ *                         only its own entry in `profiles[profileId]`.
+ */
 class SettingsStore {
     constructor(filePath, log) {
         this._filePath = filePath;
         this._log = log || { warn: function () {} };
-        this._data = normalize(DEFAULTS);
+        this._syncProfiles = true;
+        this._shared = normalize(DEFAULTS);
+        this._profiles = {};
+        this._profileId = null;
     }
 
     load() {
         try {
             if (fs.existsSync(this._filePath)) {
                 const parsed = JSON.parse(fs.readFileSync(this._filePath, 'utf8'));
-                this._data = normalize(parsed);
+                if (parsed && parsed.schema === 2) {
+                    this._syncProfiles = parsed.syncProfiles !== false;
+                    this._shared = normalize(parsed.shared);
+                    this._profiles = {};
+                    const rawProfs = parsed.profiles && typeof parsed.profiles === 'object' ? parsed.profiles : {};
+                    Object.keys(rawProfs).forEach((k) => {
+                        const id = validProfileId(k);
+                        if (id) this._profiles[id] = normalize(rawProfs[k]);
+                    });
+                } else {
+                    /* Migrate v1 flat settings.json seamlessly into shared */
+                    this._syncProfiles = true;
+                    this._shared = normalize(parsed);
+                    this._profiles = {};
+                }
             }
         } catch (err) {
             this._log.warn('bmw_snow settings load failed: ' + (err && err.message));
-            this._data = normalize(DEFAULTS);
+            this._syncProfiles = true;
+            this._shared = normalize(DEFAULTS);
+            this._profiles = {};
         }
         return this.get();
     }
 
+    isSynced() {
+        return this._syncProfiles;
+    }
+
+    getProfileId() {
+        return this._profileId;
+    }
+
     get() {
-        return Object.assign({}, this._data);
+        if (!this._syncProfiles && this._profileId && this._profiles[this._profileId]) {
+            return Object.assign({}, this._profiles[this._profileId]);
+        }
+        return Object.assign({}, this._shared);
+    }
+
+    /**
+     * Switch active BMW driver profile.
+     * When unsynced, seeds a first-time profile from frozen `shared` so it starts
+     * where settings were when sync was turned off (or defaults if never edited).
+     * Returns { cfg, changed }.
+     */
+    setProfile(profileId) {
+        const id = validProfileId(profileId);
+        if (!id) return { cfg: this.get(), changed: false };
+        const prevCfg = this.get();
+        this._profileId = id;
+        let dirty = false;
+        if (!this._syncProfiles && !this._profiles[id]) {
+            this._profiles[id] = normalize(this._shared);
+            dirty = true;
+        }
+        if (dirty) this._save();
+        const nextCfg = this.get();
+        return { cfg: nextCfg, changed: !sameCfg(prevCfg, nextCfg) };
+    }
+
+    /**
+     * Toggle "Sync between profiles":
+     * - ON -> OFF: freezes `shared` as the snapshot for other profiles and copies it
+     *              into the current profile so both can now be edited independently.
+     * - OFF -> ON: promotes current profile's settings into `shared` and clears old
+     *              per-profile snapshots so both profiles share the same settings.
+     */
+    setSyncProfiles(sync) {
+        const want = !!sync;
+        if (want === this._syncProfiles) return this.get();
+        if (!want) {
+            /* Turning sync OFF: freeze shared where it is; snapshot into current profile */
+            this._syncProfiles = false;
+            if (this._profileId && !this._profiles[this._profileId]) {
+                this._profiles[this._profileId] = normalize(this._shared);
+            }
+        } else {
+            /* Turning sync ON: current driver's settings become the shared settings */
+            this._shared = normalize(this.get());
+            this._profiles = {};
+            this._syncProfiles = true;
+        }
+        this._save();
+        return this.get();
     }
 
     update(patch) {
-        this._data = normalize(Object.assign({}, this._data, patch));
+        const next = normalize(Object.assign({}, this.get(), patch));
+        if (this._syncProfiles || !this._profileId) {
+            this._shared = next;
+        } else {
+            this._profiles[this._profileId] = next;
+        }
         this._save();
         return this.get();
     }
@@ -119,8 +225,14 @@ class SettingsStore {
         try {
             const dir = path.dirname(this._filePath);
             if (!fs.existsSync(dir)) fs.mkdirSync(dir);
+            const payload = {
+                schema: 2,
+                syncProfiles: this._syncProfiles,
+                shared: this._shared,
+                profiles: this._profiles,
+            };
             const tmp = this._filePath + '.tmp';
-            fs.writeFileSync(tmp, JSON.stringify(this._data, null, 2) + '\n', 'utf8');
+            fs.writeFileSync(tmp, JSON.stringify(payload, null, 2) + '\n', 'utf8');
             fs.renameSync(tmp, this._filePath);
         } catch (err) {
             this._log.warn('bmw_snow settings save failed: ' + (err && err.message));
@@ -134,7 +246,9 @@ module.exports = {
     INTENSITIES,
     PALETTES,
     FLAKE_SIZES,
+    PROFILE_ID_RE,
     DEFAULTS,
+    validProfileId,
     normalize,
     visualParams,
     hudOpacityFor,

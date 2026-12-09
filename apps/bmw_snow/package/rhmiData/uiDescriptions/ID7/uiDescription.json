@@ -23,6 +23,12 @@
           "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
           "rows": [{ "Text": { "value": "Snowfall enabled", "type": "Text" }, "eParam_RowSelected": { "value": true, "type": "Bool" } }]
         },
+        "26": {
+          "type": "checkBox",
+          "name": "snowSyncProfiles",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Sync between profiles", "type": "Text" }, "eParam_RowSelected": { "value": true, "type": "Bool" } }]
+        },
         "22": {
           "type": "checkBox",
           "name": "snowCenter",

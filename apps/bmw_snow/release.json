@@ -3,7 +3,7 @@
   "kind": "app",
   "title": "Snowfall",
   "description": "60 fps G-force-reactive falling snow across the centre display, digital instrument cluster, and windshield HUD",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "build": "unit",
   "mguHmi": ["ID7"],
   "uninstallable": true,

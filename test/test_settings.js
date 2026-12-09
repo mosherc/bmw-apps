@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { normalize, visualParams, hudOpacityFor, SettingsStore } = require('../apps/bmw_snow/src/settings.js');
-const { decodeLatG, decodeLongG, decodeSpeedKmh, decodeIsNight } = require('../apps/bmw_snow/src/signals.js');
+const { decodeLatG, decodeLongG, decodeSpeedKmh, decodeIsNight, decodeProfileId } = require('../apps/bmw_snow/src/signals.js');
 
 /* 1. Normalization clamps invalid values safely */
 const cfg = normalize({ clusterMode: 'bogus', opacityStep: 99, gSensStep: -5, palette: 'holiday' });
@@ -49,5 +49,63 @@ assert(Math.abs(decodeSpeedKmh({ speedVehicleCentreOfGravity: 6400 }) - 100) < 0
 assert.strictEqual(decodeSpeedKmh({ speedVehicleCentreOfGravity: 65535 }), null);
 assert.strictEqual(decodeIsNight({ dayNightChangeOver: 'NIGHT' }), true);
 assert.strictEqual(decodeIsNight({ dayNightChangeOver: 'DAY' }), false);
+
+/* 5. Profile sync & freeze semantics */
+const profFile = path.join(os.tmpdir(), 'bmw_snow_test_profiles_' + process.pid + '.json');
+try {
+    const P1 = 'de.bmw.infotainment.personalization.UserAccountManager.i01';
+    const P2 = 'de.bmw.infotainment.personalization.UserAccountManager.i02';
+    const st = new SettingsStore(profFile);
+    assert.strictEqual(st.isSynced(), true, 'syncProfiles defaults to true');
+
+    /* While synced, both profiles see & edit shared settings */
+    st.setProfile(P1);
+    st.update({ palette: 'ice', intensity: 'blizzard' });
+    let sw = st.setProfile(P2);
+    assert.strictEqual(sw.changed, false);
+    assert.strictEqual(sw.cfg.palette, 'ice');
+    st.update({ hudMode: 'subtle' });
+    sw = st.setProfile(P1);
+    assert.strictEqual(sw.cfg.hudMode, 'subtle', 'synced edits apply to both profiles');
+
+    /* Turn sync OFF on P1 -> freezes shared snapshot (ice, blizzard, subtle) */
+    st.setSyncProfiles(false);
+    assert.strictEqual(st.isSynced(), false);
+    st.update({ palette: 'holiday', enabled: true });
+    assert.strictEqual(st.get().palette, 'holiday');
+
+    /* P2 logs in for the first time after sync turned off -> gets frozen snapshot */
+    sw = st.setProfile(P2);
+    assert.strictEqual(sw.changed, true);
+    assert.strictEqual(sw.cfg.palette, 'ice', 'P2 starts at frozen snapshot when sync turned off');
+    assert.strictEqual(sw.cfg.hudMode, 'subtle');
+
+    /* P2 edits its own settings independently */
+    st.update({ enabled: false, palette: 'warm' });
+    assert.strictEqual(st.get().enabled, false);
+
+    /* Reload from disk and verify both profiles stayed independent */
+    const st2 = new SettingsStore(profFile);
+    st2.load();
+    assert.strictEqual(st2.isSynced(), false);
+    assert.strictEqual(st2.setProfile(P1).cfg.palette, 'holiday');
+    assert.strictEqual(st2.setProfile(P1).cfg.enabled, true);
+    assert.strictEqual(st2.setProfile(P2).cfg.palette, 'warm');
+    assert.strictEqual(st2.setProfile(P2).cfg.enabled, false);
+
+    /* Turn sync back ON from P1 -> promotes P1 settings to shared for both */
+    st2.setProfile(P1);
+    st2.setSyncProfiles(true);
+    assert.strictEqual(st2.isSynced(), true);
+    assert.strictEqual(st2.setProfile(P2).cfg.palette, 'holiday');
+    assert.strictEqual(st2.setProfile(P2).cfg.enabled, true);
+
+    /* SessionManager profile id decoder */
+    assert.strictEqual(decodeProfileId({ currentUserAccountReference: P1 }), P1);
+    assert.strictEqual(decodeProfileId({ currentUserAccountReference: '' }), null);
+    assert.strictEqual(decodeProfileId(null), null);
+} finally {
+    if (fs.existsSync(profFile)) fs.unlinkSync(profFile);
+}
 
 console.log('test_settings.js: ALL PASSED');
