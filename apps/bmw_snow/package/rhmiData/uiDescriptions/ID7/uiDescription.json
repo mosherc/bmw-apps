@@ -59,7 +59,7 @@
           },
           "rows": [
             { "ItemText": { "value": "Off", "type": "Text" } },
-            { "ItemText": { "value": "Parked only (recommended)", "type": "Text" } },
+            { "ItemText": { "value": "Parked only", "type": "Text" } },
             { "ItemText": { "value": "Subtle while driving", "type": "Text" } },
             { "ItemText": { "value": "Always on", "type": "Text" } }
           ]

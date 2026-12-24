@@ -69,6 +69,36 @@ async function main() {
     await wait(30);
     assert.strictEqual(stopped.attempts, attempts, 'no retries after stop()');
 
+    /* 5. One refused attribute leaves the others on the same proxy running */
+    const cds = { attempts: 0 };
+    cds.buildTypedProxy = (iface) => {
+        if (iface !== 'de.bmw.infotainment.vehicle.CDS2') return new Promise(() => {});
+        cds.attempts++;
+        return Promise.resolve({
+            init: () => Promise.resolve(),
+            waitUntilAvailable: () => Promise.resolve(),
+            statusLateralAccelerationMassCenter: { subscribe: () => Promise.resolve(), getValue: () => Promise.resolve({}) },
+            statusLongitudinalAccelerationMassCenter: { subscribe: () => Promise.reject(new Error('refused')), getValue: () => Promise.resolve({}) },
+        });
+    };
+    await withSignals(cds, async () => { await wait(60); });
+    assert.strictEqual(cds.attempts, 1, 'a refused attribute must not rebuild the working proxy');
+
+    /* 6. A proxy whose teardown fails must not leave an unhandled rejection */
+    let unhandled = 0;
+    const count = () => { unhandled++; };
+    process.on('unhandledRejection', count);
+    const messy = {
+        buildTypedProxy: (iface) => (iface !== SPEED_IFACE ? new Promise(() => {}) : Promise.resolve({
+            init: () => Promise.reject(new Error('init failed')),
+            destroy: () => Promise.reject(new Error('teardown failed')),
+        })),
+    };
+    await withSignals(messy, async () => { await wait(30); });
+    await wait(10);
+    process.removeListener('unhandledRejection', count);
+    assert.strictEqual(unhandled, 0, 'teardown failures must be handled');
+
     console.log('test_signals.js: ALL PASSED');
 }
 

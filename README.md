@@ -10,7 +10,7 @@ G-force-reactive 60 fps falling snow across **all three BMW iDrive 7 (MGU) scree
 2. **Digital Instrument Cluster (`1920×720` `panel` or `1088×480` `map`)** — Transparent GLSL `effect` layer via `cluster-render`, floating directly over your stock gauges and CarPlay Maps on Cluster.
 3. **Windshield HUD (`800×480`)** — Transparent HUD snowfall via `cluster-render`, with **Parked only**, **Subtle while driving**, **Always on**, and automatic night dimming.
 
-**Tested on:** a real car (2022 BMW X3, iDrive 7), version 1.0.6. Version 1.0.7 has not been tested on a car yet.
+**Tested on:** a real car (2022 BMW X3, iDrive 7), version 1.0.7.
 
 ## Physics & Features
 

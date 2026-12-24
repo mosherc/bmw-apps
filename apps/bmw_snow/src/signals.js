@@ -54,11 +54,8 @@ function decodeIsNight(msg) {
 }
 
 function destroyProxy(proxy) {
-    try {
-        if (proxy && typeof proxy.destroy === 'function') proxy.destroy();
-    } catch (e) {
-        /* ignore */
-    }
+    if (!proxy || typeof proxy.destroy !== 'function') return;
+    new Promise((resolve) => resolve(proxy.destroy())).catch(() => {});
 }
 
 class CarSignals extends EventEmitter {
@@ -179,7 +176,15 @@ class CarSignals extends EventEmitter {
             const value = await new Promise((resolve) => resolve(attr.getValue())).catch(() => undefined);
             if (!notified && value !== undefined) handlers[name](value);
         };
-        this._connect(iface, '1', (proxy) => Promise.all(Object.keys(handlers).map((name) => follow(proxy, name))), onLost);
+        /* Starts over only when every attribute failed: one refused must not cost the others */
+        const followAll = async (proxy) => {
+            const failures = [];
+            const names = Object.keys(handlers);
+            await Promise.all(names.map((name) => follow(proxy, name).catch((err) => failures.push({ name: name, err: err }))));
+            if (failures.length === names.length) throw failures[0].err;
+            failures.forEach((f) => this._log.warn('bmw_snow signal ' + iface + ' ' + f.name + ': ' + (f.err && f.err.message)));
+        };
+        this._connect(iface, '1', followAll, onLost);
     }
 
     _handleProfile(raw) {
