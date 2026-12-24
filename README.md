@@ -2,7 +2,7 @@
 
 Custom BMW iDrive 7 (MGU) apps and native overlays packaged for [MGU Store](https://github.com/robertnisipeanu/mgu-store).
 
-## Snowfall (`bmw_snow`)
+## Snowfall
 
 G-force-reactive 60 fps falling snow across **all three BMW iDrive 7 (MGU) screens**:
 
