@@ -122,5 +122,6 @@ void main() {
 
     float finalA = clamp(a * opacity, 0.0, 1.0);
     if (finalA <= 0.004) discard;
-    gl_FragColor = vec4(col, finalA);
+    /* col is premultiplied by now; straight alpha out, as cluster-render's 'alpha' blend expects */
+    gl_FragColor = vec4(col / a, finalA);
 }

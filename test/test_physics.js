@@ -5,11 +5,13 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { SnowPhysics, WRAP_PERIOD } = require('../apps/bmw_snow/src/physics.js');
-const { SNOW_FRAG_SRC } = require('../apps/bmw_snow/src/snow_shader.js');
+const shaders = require('../apps/bmw_snow/src/snow_shader.js');
 
-/* 1. Shader sync check: apps/bmw_snow/src/snow_shader.js matches shader/snow.frag */
-const diskFrag = fs.readFileSync(path.join(__dirname, '..', 'shader', 'snow.frag'), 'utf8');
-assert.strictEqual(SNOW_FRAG_SRC, diskFrag, 'snow_shader.js must stay byte-identical to shader/snow.frag');
+/* 1. Shader sync check: apps/bmw_snow/src/snow_shader.js matches shader/ */
+[['SNOW_FRAG_SRC', 'snow.frag'], ['SNOW_KOMBI_FRAG_SRC', 'snow_kombi.frag']].forEach(([key, file]) => {
+    const disk = fs.readFileSync(path.join(__dirname, '..', 'shader', file), 'utf8');
+    assert.strictEqual(shaders[key], disk, 'snow_shader.js must stay byte-identical to shader/' + file);
+});
 
 /* 2. Parked car stays calm & straight down */
 {
@@ -79,6 +81,16 @@ assert.strictEqual(SNOW_FRAG_SRC, diskFrag, 'snow_shader.js must stay byte-ident
         sBrk = pBrk.step(0.05, { gForceEnabled: true, gSensitivity: 1.0, speedWind: true });
     }
     assert(sAcc.velY > sBrk.velY + 0.5, 'acceleration should make flakes rush faster than braking');
+}
+
+/* 8. Speed is unknown until reported, and the first report counts at once */
+{
+    const p = new SnowPhysics();
+    assert.strictEqual(p.step(0.05, {}).speedKmh, null, 'no speed signal yet: unknown, not parked');
+    p.setSignals({ gLat: 0, gLong: 0, speedKmh: 20 });
+    assert.strictEqual(p.step(0.05, {}).speedKmh, 20, 'must not ramp up from 0 as if parked');
+    p.setSignals({ gLat: 0, gLong: 0, speedKmh: null });
+    assert.strictEqual(p.step(0.05, {}).speedKmh, null, 'lost speed signal: unknown again');
 }
 
 console.log('test_physics.js: ALL PASSED');

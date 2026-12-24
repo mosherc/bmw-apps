@@ -73,7 +73,24 @@ const physDriving = { driftX: 4.5, driftY: 2.0, velX: 2.2, velY: 1.6, speedKmh: 
 cs.apply(cfg, physDriving, false);
 assert.strictEqual(mock.dropped.length, 1, 'HUD layer should drop when moving in parked-only mode');
 assert.strictEqual(mock.dropped[0], mock.effects[1].ref);
-assert.deepStrictEqual(mock.uniforms[mock.effects[0].ref + ':u_vel'].v, [2.2, 1.6]);
+assert.deepStrictEqual(mock.uniforms[mock.effects[0].ref + ':u_drift'].v, [4.5, 2.0]);
+
+/* Stop-and-go creep must not rebuild the HUD layer over and over */
+{
+    const creep = new MockClusterRender();
+    const snow = new ClusterSnow({ client: creep });
+    [0, 2, 4, 2, 4, 2, 4, 2].forEach((speedKmh) => snow.apply(cfg, Object.assign({}, physParked, { speedKmh: speedKmh }), false));
+    assert.strictEqual(creep.effects.filter((e) => e.target === 'hud').length, 1, 'HUD layer should not flap around walking pace');
+    snow.apply(cfg, physParked, false);
+    assert.strictEqual(creep.effects.filter((e) => e.target === 'hud').length, 2, 'HUD snow returns at a standstill');
+}
+
+/* Unknown speed: parked-only HUD snow stays off */
+{
+    const blind = new MockClusterRender();
+    new ClusterSnow({ client: blind }).apply(cfg, Object.assign({}, physParked, { speedKmh: null }), false);
+    assert.strictEqual(blind.effects.filter((e) => e.target === 'hud').length, 0, 'no HUD snow without a speed signal');
+}
 
 /* Switch cluster to map-only -> drops panel, creates map (1088x480) */
 cs.apply(normalize({ enabled: true, clusterMode: 'map', hudMode: 'off' }), physDriving, false);

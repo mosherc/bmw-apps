@@ -23,6 +23,9 @@ jobs:
           node test/test_physics.js
           node test/test_settings.js
           node test/test_cluster_snow.js
+          node test/test_cluster_events.js
+          node test/test_signals.js
+          node test/test_app.js
 
   build-native:
     name: Build x86-64 glibc 2.22 Center Overlay (Ubuntu 18.04)

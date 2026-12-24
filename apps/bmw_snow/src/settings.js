@@ -78,12 +78,23 @@ function visualParams(cfg) {
     };
 }
 
-function hudOpacityFor(cfg, speedKmh, isNight) {
+/* Rolling faster than this ends "parked"; only a standstill starts it again, so
+ * creeping in traffic does not rebuild the HUD layer over and over. */
+const PARKED_EXIT_KMH = 3.0;
+const PARKED_ENTER_KMH = 0.5;
+
+/* speedKmh null: unknown, which must never count as parked. */
+function isParked(speedKmh, wasParked) {
+    if (speedKmh === null) return false;
+    return speedKmh <= (wasParked ? PARKED_EXIT_KMH : PARKED_ENTER_KMH);
+}
+
+function hudOpacityFor(cfg, parked, isNight) {
     if (!cfg.enabled || cfg.hudMode === 'off') return 0;
     const base = visualParams(cfg).opacity;
     const nightMul = isNight ? 0.65 : 1.0;
     if (cfg.hudMode === 'parked') {
-        return speedKmh <= 3.0 ? base * 0.85 * nightMul : 0;
+        return parked ? base * 0.85 * nightMul : 0;
     }
     if (cfg.hudMode === 'subtle') {
         return base * 0.35 * nightMul;
@@ -251,6 +262,7 @@ module.exports = {
     validProfileId,
     normalize,
     visualParams,
+    isParked,
     hudOpacityFor,
     SettingsStore,
 };

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "bmw_snow",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "tree": "package",
   "modules": [
     "src/bmw_snow.js",

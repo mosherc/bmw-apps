@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { normalize, visualParams, hudOpacityFor, SettingsStore } = require('../apps/bmw_snow/src/settings.js');
+const { normalize, visualParams, isParked, hudOpacityFor, SettingsStore } = require('../apps/bmw_snow/src/settings.js');
 const { decodeLatG, decodeLongG, decodeSpeedKmh, decodeIsNight, decodeProfileId } = require('../apps/bmw_snow/src/signals.js');
 
 /* 1. Normalization clamps invalid values safely */
@@ -18,13 +18,19 @@ assert.strictEqual(visualParams(cfg).paletteIndex, 3);
 assert.strictEqual(visualParams(cfg).opacity, 1.0);
 
 /* 2. HUD safety modes */
+assert.strictEqual(isParked(null, true), false, 'unknown speed is never parked');
+assert.strictEqual(isParked(0, false), true);
+assert.strictEqual(isParked(10, true), false);
+assert.strictEqual(isParked(2, true), true, 'a small roll keeps the parked state');
+assert.strictEqual(isParked(2, false), false, 'creeping along does not bring it back');
+
 const parkedCfg = normalize({ enabled: true, hudMode: 'parked', opacityStep: 8 });
-assert(hudOpacityFor(parkedCfg, 0, false) > 0.7, 'parked HUD mode should show while stopped');
-assert.strictEqual(hudOpacityFor(parkedCfg, 10, false), 0, 'parked HUD mode must hide while driving');
+assert(hudOpacityFor(parkedCfg, true, false) > 0.7, 'parked HUD mode should show while stopped');
+assert.strictEqual(hudOpacityFor(parkedCfg, false, false), 0, 'parked HUD mode must hide while driving');
 
 const subtleCfg = normalize({ enabled: true, hudMode: 'subtle', opacityStep: 8 });
-assert(hudOpacityFor(subtleCfg, 80, false) > 0.25 && hudOpacityFor(subtleCfg, 80, false) < 0.45);
-assert(hudOpacityFor(subtleCfg, 80, true) < hudOpacityFor(subtleCfg, 80, false), 'night should dim HUD snow');
+assert(hudOpacityFor(subtleCfg, false, false) > 0.25 && hudOpacityFor(subtleCfg, false, false) < 0.45);
+assert(hudOpacityFor(subtleCfg, false, true) < hudOpacityFor(subtleCfg, false, false), 'night should dim HUD snow');
 
 /* 3. SettingsStore persistence roundtrip */
 const tmpFile = path.join(os.tmpdir(), 'bmw_snow_test_settings_' + process.pid + '.json');

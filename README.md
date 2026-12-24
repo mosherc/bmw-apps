@@ -36,6 +36,9 @@ Open `preview/index.html` in any browser to preview all three BMW screens with o
 node test/test_physics.js
 node test/test_settings.js
 node test/test_cluster_snow.js
+node test/test_cluster_events.js
+node test/test_signals.js
+node test/test_app.js
 
 # Run native C state/IPC parser tests (macOS or Linux)
 make -C native/bmw-snow-overlay test-state

@@ -24,11 +24,26 @@ void snow_state_defaults(snow_state *st) {
     st->size = 1.0f;
     st->opacity = 0.85f;
     st->palette = 0;
-    st->drift_x = 0.0f;
-    st->drift_y = 0.0f;
-    st->vel_x = 0.0f;
-    st->vel_y = 0.8f;
-    st->has_external_drift = 0;
+    st->vel_y = SNOW_BASE_FALL;
+}
+
+/* The app sends at least twice a second; past this it is gone, so the wind dies down. */
+#define SILENT_AFTER_S 1.5f
+#define CALM_TAU_S     0.5f
+
+void snow_state_advance(snow_state *st, float dt_s) {
+    st->silent_s += dt_s;
+    if (st->silent_s > SILENT_AFTER_S) {
+        float k = 1.0f - expf(-dt_s / CALM_TAU_S);
+        st->vel_x -= st->vel_x * k;
+        st->vel_y += (SNOW_BASE_FALL - st->vel_y) * k;
+    }
+    st->drift_x = wrap64(st->drift_x + st->vel_x * dt_s);
+    st->drift_y = wrap64(st->drift_y + (st->vel_y - SNOW_BASE_FALL) * dt_s);
+}
+
+float snow_clock_s(uint64_t uptime_us) {
+    return (float)(uptime_us % 3600000000ull) * 1e-6f;
 }
 
 /* Minimal flat-JSON key lookup for trusted local Unix-socket messages.
@@ -107,19 +122,13 @@ int snow_state_apply_json(snow_state *st, const char *json, int *persist_dirty, 
         int np = iv < 0 ? 0 : (iv > 3 ? 3 : iv);
         if (np != st->palette) { st->palette = np; dirty = 1; }
     }
-    if (read_float(json, "driftX", &fv)) {
-        st->drift_x = wrap64(fv);
-        st->has_external_drift = 1;
-    }
-    if (read_float(json, "driftY", &fv)) {
-        st->drift_y = wrap64(fv);
-        st->has_external_drift = 1;
-    }
     if (read_float(json, "velX", &fv)) {
         st->vel_x = clampf(fv, -8.0f, 8.0f);
+        st->silent_s = 0.0f;
     }
     if (read_float(json, "velY", &fv)) {
         st->vel_y = clampf(fv, 0.1f, 8.0f);
+        st->silent_s = 0.0f;
     }
 
     if (persist_dirty) *persist_dirty = dirty;

@@ -14,7 +14,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
-#include <math.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdint.h>
@@ -50,6 +49,7 @@
 #define MAX_YIELD     8
 #define DROP_WIN_US   10000000ull
 #define DROP_MAX      8
+#define MAX_FRAME_S   0.1f /* after a pause the snow carries on rather than jumping ahead */
 
 static const uint32_t YIELD_IDS[] = { 0x197u, 0x198u, 0x19du, 0x19fu };
 static const int N_YIELD_IDS = (int)(sizeof(YIELD_IDS) / sizeof(YIELD_IDS[0]));
@@ -88,6 +88,7 @@ static int shown_on = 0;
 static int yielding = 0;
 static uint64_t drop_window_t = 0;
 static int drop_count = 0;
+static uint64_t relist_at = 0; /* when to try putting the layer on screen again; 0: not due */
 
 static struct {
     uint32_t id;
@@ -101,6 +102,7 @@ static snow_state state;
 static const char *state_path = DEFAULT_STATE_PATH;
 static const char *sock_path = DEFAULT_SOCKET_PATH;
 static uint64_t t_boot_us = 0;
+static uint64_t last_frame_us = 0;
 static uint64_t fps_window_t = 0;
 static int fps_frames = 0;
 static float current_fps = 0.0f;
@@ -110,6 +112,12 @@ static void schedule_frame(void);
 
 static int is_idrive8(void) {
     return screen_w == 2880 && screen_h == 960;
+}
+
+/* Puts the layer on the centre screen, or leaves it to the main loop to try later. */
+static void relist_layer(void) {
+    int ok = relist_put(WAYLAND_DISPLAY_NAME, 0, SNOW_LAYER_ID, screen_w, screen_h) == 0;
+    relist_at = ok ? 0 : now_us() + DROP_WIN_US;
 }
 
 /* ---------------- Yield surface monitoring (reversing camera / video) ---------------- */
@@ -218,9 +226,10 @@ static void l_screen(void *d, struct ivi_controller_layer *l, struct wl_output *
             drop_count = 0;
         }
         if (++drop_count <= DROP_MAX) {
-            relist_put(WAYLAND_DISPLAY_NAME, 0, SNOW_LAYER_ID, screen_w, screen_h);
+            relist_layer();
         } else {
             fprintf(stderr, "[bmw-snow-overlay] layer dropped repeatedly; pausing relist for 10s\n");
+            relist_at = now + DROP_WIN_US;
         }
     }
 }
@@ -275,10 +284,12 @@ static void render_frame(void) {
     if (!shown_on || esurf == EGL_NO_SURFACE) return;
 
     uint64_t now = now_us();
-    float t_sec = fmodf((float)(now - t_boot_us) * 1e-6f, 3600.0f);
+    float dt_s = (float)(now - last_frame_us) * 1e-6f;
+    last_frame_us = now;
+    snow_state_advance(&state, dt_s < MAX_FRAME_S ? dt_s : MAX_FRAME_S);
 
     eglMakeCurrent(edpy, esurf, esurf, ectx);
-    snow_gl_draw(screen_w, screen_h, t_sec, &state);
+    snow_gl_draw(screen_w, screen_h, snow_clock_s(now - t_boot_us), &state);
     schedule_frame();
     eglSwapBuffers(edpy, esurf);
 
@@ -316,7 +327,7 @@ static void apply_visibility(void) {
 
     if (want) {
         if (!listed) {
-            relist_put(WAYLAND_DISPLAY_NAME, 0, SNOW_LAYER_ID, screen_w, screen_h);
+            relist_layer();
         }
         ivi_controller_surface_set_visibility(csurf, 1);
         ivi_controller_layer_set_visibility(clayer, 1);
@@ -563,9 +574,16 @@ int main(int argc, char **argv) {
 
     int wfd = wl_display_get_fd(dpy);
     while (!stop_req) {
-        while (wl_display_prepare_read(dpy) != 0) {
-            wl_display_dispatch_pending(dpy);
+        if (relist_at && now_us() >= relist_at) {
+            relist_at = 0;
+            if (shown_on && !listed) relist_layer();
         }
+
+        int dispatched = 0;
+        while (dispatched >= 0 && wl_display_prepare_read(dpy) != 0) {
+            dispatched = wl_display_dispatch_pending(dpy);
+        }
+        if (dispatched < 0) break;
         wl_display_flush(dpy);
 
         struct pollfd pfds[2 + MAX_CLIENTS];
@@ -648,5 +666,9 @@ int main(int argc, char **argv) {
     }
     close(lfd);
     cleanup_wayland_egl();
+    if (!stop_req) {
+        fprintf(stderr, "[bmw-snow-overlay] lost the display server; exiting for systemd to restart\n");
+        return 1;
+    }
     return 0;
 }

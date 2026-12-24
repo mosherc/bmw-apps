@@ -139,6 +139,7 @@ vec3 flakeColor(float palette, float seed, float depth) {
 /* Single organic parallax depth layer using a seamless 2x2 neighborhood cell search.
  * Eliminates grid structure by letting flakes scatter freely across cell borders
  * and sway independently without ever clipping at cell edges.
+ * Returns colour already multiplied by its alpha.
  */
 vec4 snowLayer(vec2 uv, float scale, float parallax, float baseFall, float depth,
                vec2 layerOffset, float density, float sizeMul, float palette,
@@ -237,14 +238,15 @@ void main() {
     vec4 l2 = snowLayer(uv,  6.4, 1.5, 0.90, 0.74, vec2( 5.61, 17.91), density * 0.44, sizeMul, palette, leanDir, streakAmt);
     vec4 l3 = snowLayer(uv,  4.3, 2.0, 1.24, 1.00, vec2(19.27,  9.53), density * 0.32, sizeMul, palette, leanDir, streakAmt);
 
-    /* Alpha-composite back-to-front */
+    /* Alpha-composite back-to-front (layers are premultiplied, so is col) */
     vec3 col = vec3(0.0);
     float a = 0.0;
 
-    col = mix(col, l0.rgb, l0.a); a = a + l0.a * (1.0 - a);
-    col = mix(col, l1.rgb, l1.a); a = a + l1.a * (1.0 - a);
-    col = mix(col, l2.rgb, l2.a); a = a + l2.a * (1.0 - a);
-    col = mix(col, l3.rgb, l3.a); a = a + l3.a * (1.0 - a);
+    col = l0.rgb + col * (1.0 - l0.a); a = a + l0.a * (1.0 - a);
+    col = l1.rgb + col * (1.0 - l1.a); a = a + l1.a * (1.0 - a);
+    col = l2.rgb + col * (1.0 - l2.a); a = a + l2.a * (1.0 - a);
+    col = l3.rgb + col * (1.0 - l3.a); a = a + l3.a * (1.0 - a);
 
-    gl_FragColor = vec4(col, clamp(a * opacity, 0.0, 1.0));
+    /* Straight alpha out: the blend stage multiplies by alpha */
+    gl_FragColor = vec4(col / max(a, 0.0001), clamp(a * opacity, 0.0, 1.0));
 }

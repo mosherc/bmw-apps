@@ -3,6 +3,10 @@
 #define BMW_SNOW_STATE_H
 
 #include <stddef.h>
+#include <stdint.h>
+
+/* Fall speed of calm snow: BASE_FALL_Y in apps/bmw_snow/src/physics.js, built into the shader's layers */
+#define SNOW_BASE_FALL 0.8f
 
 typedef struct snow_state {
     int enabled;        /* 0 or 1 */
@@ -14,10 +18,14 @@ typedef struct snow_state {
     float drift_y;      /* integrated vertical boost drift (wraps mod 64.0) */
     float vel_x;        /* instantaneous lateral wind velocity */
     float vel_y;        /* instantaneous fall velocity */
-    int has_external_drift; /* 1 when OAP app drives drift_x/drift_y directly */
+    float silent_s;     /* seconds since the app last sent a velocity */
 } snow_state;
 
 void snow_state_defaults(snow_state *st);
+/* Moves the snow on by dt_s seconds at its current velocity. */
+void snow_state_advance(snow_state *st, float dt_s);
+/* Shader time in seconds: uptime wrapped hourly, exact however long the uptime. */
+float snow_clock_s(uint64_t uptime_us);
 int snow_state_apply_json(snow_state *st, const char *json, int *persist_dirty, int *wants_status);
 int snow_state_format_json(const snow_state *st, int visible, int yielding, float fps, char *buf, size_t cap);
 int snow_state_load_file(snow_state *st, const char *path);

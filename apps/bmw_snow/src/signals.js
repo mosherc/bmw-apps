@@ -15,6 +15,8 @@ const SESSION_IFACE = 'de.bmw.infotainment.personalization.SessionManager';
 const SESSION_INSTANCE = 'de.bmw.infotainment.personalization.SessionManager';
 const SESSION_FIELD = 'currentUserAccountReference';
 const SESSION_EVENT = 'currentUserOnChange';
+/* Waits between setup attempts for a signal, the last one repeated */
+const RETRY_MS = [1000, 2000, 5000, 15000, 30000];
 const PROFILE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:@+={}-]{0,127}$/;
 
 function decodeProfileId(msg) {
@@ -51,20 +53,29 @@ function decodeIsNight(msg) {
     return null;
 }
 
+function destroyProxy(proxy) {
+    try {
+        if (proxy && typeof proxy.destroy === 'function') proxy.destroy();
+    } catch (e) {
+        /* ignore */
+    }
+}
+
 class CarSignals extends EventEmitter {
-    constructor(someipBuilders, log) {
+    constructor(someipBuilders, log, opts) {
         super();
         this._someip = someipBuilders;
         this._log = log || { info: function () {}, warn: function () {} };
-        this._proxies = [];
+        this._retryMs = (opts && opts.retryMs) || RETRY_MS;
+        this._proxies = new Set();
+        this._retryTimers = new Set();
         this._profileTimer = null;
         this._stopped = false;
         this.gLat = 0;
         this.gLong = 0;
-        this.speedKmh = 0;
+        this.speedKmh = null;   /* null: unknown, which is not the same as parked */
         this.isNight = false;
         this.profileId = null;
-        this.live = false;
     }
 
     start() {
@@ -74,47 +85,29 @@ class CarSignals extends EventEmitter {
             return;
         }
 
-        this._watch('de.bmw.infotainment.vehicle.CDS2', '1', {
+        this._watch('de.bmw.infotainment.vehicle.CDS2', {
             statusLateralAccelerationMassCenter: (v) => {
                 const g = decodeLatG(v);
-                if (g !== null) {
-                    this.gLat = g;
-                    this.live = true;
-                    this.emit('signal');
-                }
+                if (g !== null) this.gLat = g;
             },
             statusLongitudinalAccelerationMassCenter: (v) => {
                 const g = decodeLongG(v);
-                if (g !== null) {
-                    this.gLong = g;
-                    this.live = true;
-                    this.emit('signal');
-                }
+                if (g !== null) this.gLong = g;
             },
         });
 
-        this._watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
-            statusCarSpeed2: (v) => {
-                const kmh = decodeSpeedKmh(v);
-                if (kmh !== null) {
-                    this.speedKmh = kmh;
-                    this.live = true;
-                    this.emit('signal');
-                }
-            },
-        });
+        this._watch('de.bmw.infotainment.vehicle.Vehicle2', {
+            statusCarSpeed2: (v) => { this.speedKmh = decodeSpeedKmh(v); },
+        }, () => { this.speedKmh = null; });
 
-        this._watch('de.bmw.infotainment.vehicle.Vehicle', '1', {
+        this._watch('de.bmw.infotainment.vehicle.Vehicle', {
             statusDayNightChangeOver: (v) => {
                 const n = decodeIsNight(v);
-                if (n !== null) {
-                    this.isNight = n;
-                    this.emit('signal');
-                }
+                if (n !== null) this.isNight = n;
             },
         });
 
-        this._watchProfile();
+        this._connect(SESSION_IFACE, SESSION_INSTANCE, (proxy) => this._followProfile(proxy));
     }
 
     stop() {
@@ -123,14 +116,70 @@ class CarSignals extends EventEmitter {
             clearInterval(this._profileTimer);
             this._profileTimer = null;
         }
-        this._proxies.forEach((p) => {
+        this._retryTimers.forEach(clearTimeout);
+        this._retryTimers.clear();
+        this._proxies.forEach(destroyProxy);
+        this._proxies.clear();
+    }
+
+    /* Sets a proxy up and hands it to onReady, starting over after any failure
+     * (onLost first), with growing waits, until it works or stop(). */
+    async _connect(iface, instance, onReady, onLost) {
+        for (let attempt = 0; !this._stopped; attempt++) {
+            let proxy = null;
             try {
-                if (p && typeof p.destroy === 'function') p.destroy();
-            } catch (e) {
-                /* ignore */
+                proxy = await this._someip.buildTypedProxy(iface, instance);
+                if (this._stopped) {
+                    destroyProxy(proxy);
+                    return;
+                }
+                this._proxies.add(proxy);
+                await proxy.init();
+                await proxy.waitUntilAvailable();
+                if (this._stopped) return;
+                await onReady(proxy);
+                if (attempt > 0) this._log.info('bmw_snow signal ' + iface + ': up after ' + attempt + ' retries');
+                return;
+            } catch (err) {
+                if (this._stopped) return;
+                if (attempt === 0) this._log.warn('bmw_snow signal ' + iface + ': ' + (err && err.message) + '; retrying');
             }
+            this._proxies.delete(proxy);
+            destroyProxy(proxy);
+            if (onLost) onLost();
+            await this._retryDelay(attempt);
+        }
+    }
+
+    _retryDelay(attempt) {
+        const ms = this._retryMs[Math.min(attempt, this._retryMs.length - 1)];
+        return new Promise((resolve) => {
+            const timer = setTimeout(() => {
+                this._retryTimers.delete(timer);
+                resolve();
+            }, ms);
+            this._retryTimers.add(timer);
         });
-        this._proxies = [];
+    }
+
+    /* handlers: attribute name -> called with each of its values */
+    _watch(iface, handlers, onLost) {
+        const follow = async (proxy, name) => {
+            const attr = proxy[name];
+            if (!attr) {
+                this._log.warn('bmw_snow signal ' + iface + ' has no ' + name);
+                return;
+            }
+            let notified = false;
+            await attr.subscribe((value) => {
+                notified = true;
+                handlers[name](value);
+            });
+            /* Not every attribute can be read, and a change may already have come in */
+            const value = await new Promise((resolve) => resolve(attr.getValue())).catch(() => undefined);
+            if (!notified && value !== undefined) handlers[name](value);
+        };
+        this._connect(iface, '1', (proxy) => Promise.all(Object.keys(handlers).map((name) => follow(proxy, name))), onLost);
     }
 
     _handleProfile(raw) {
@@ -141,80 +190,28 @@ class CarSignals extends EventEmitter {
         this.emit('profile', id);
     }
 
-    _watchProfile() {
-        let proxy;
-        Promise.resolve()
-            .then(() => this._someip.buildTypedProxy(SESSION_IFACE, SESSION_INSTANCE))
-            .then((p) => {
-                proxy = p;
-                if (this._stopped) return null;
-                this._proxies.push(proxy);
-                return proxy.init();
-            })
-            .then(() => {
-                if (this._stopped || !proxy) return null;
-                return proxy.waitUntilAvailable();
-            })
-            .then(() => {
-                if (this._stopped || !proxy) return null;
-                const field = proxy[SESSION_FIELD];
-                const ev = proxy[SESSION_EVENT];
-                const readNow = () => {
-                    if (this._stopped || !field || typeof field.getValue !== 'function') return;
-                    Promise.resolve(field.getValue())
-                        .then((v) => this._handleProfile(v))
-                        .catch(() => {});
-                };
-                if (ev && typeof ev.subscribe === 'function') {
-                    Promise.resolve(ev.subscribe((v) => {
-                        this._handleProfile(v);
-                        readNow();
-                    })).catch(() => {});
-                }
-                if (field && typeof field.subscribe === 'function') {
-                    Promise.resolve(field.subscribe((v) => this._handleProfile(v))).catch(() => {});
-                }
+    _followProfile(proxy) {
+        const field = proxy[SESSION_FIELD];
+        const ev = proxy[SESSION_EVENT];
+        const readNow = () => {
+            if (this._stopped || !field || typeof field.getValue !== 'function') return;
+            Promise.resolve(field.getValue())
+                .then((v) => this._handleProfile(v))
+                .catch(() => {});
+        };
+        if (ev && typeof ev.subscribe === 'function') {
+            Promise.resolve(ev.subscribe((v) => {
+                this._handleProfile(v);
                 readNow();
-                if (!this._profileTimer) {
-                    this._profileTimer = setInterval(readNow, 3000);
-                }
-            })
-            .catch((err) => {
-                this._log.warn('bmw_snow SessionManager: ' + (err && err.message));
-            });
-    }
-
-    _watch(iface, instance, attrs) {
-        let proxy;
-        Promise.resolve()
-            .then(() => this._someip.buildTypedProxy(iface, instance))
-            .then((p) => {
-                proxy = p;
-                if (this._stopped) return null;
-                this._proxies.push(proxy);
-                return proxy.init();
-            })
-            .then(() => {
-                if (this._stopped || !proxy) return null;
-                return proxy.waitUntilAvailable();
-            })
-            .then(() => {
-                if (this._stopped || !proxy) return null;
-                Object.keys(attrs).forEach((name) => {
-                    const attr = proxy[name];
-                    if (!attr) return;
-                    const handler = attrs[name];
-                    if (typeof attr.subscribe === 'function') {
-                        Promise.resolve(attr.subscribe(handler)).catch(() => {});
-                    }
-                    if (typeof attr.getValue === 'function') {
-                        Promise.resolve(attr.getValue()).then(handler).catch(() => {});
-                    }
-                });
-            })
-            .catch((err) => {
-                this._log.warn('bmw_snow signal ' + iface + ': ' + (err && err.message));
-            });
+            })).catch(() => {});
+        }
+        if (field && typeof field.subscribe === 'function') {
+            Promise.resolve(field.subscribe((v) => this._handleProfile(v))).catch(() => {});
+        }
+        readNow();
+        if (!this._profileTimer) {
+            this._profileTimer = setInterval(readNow, 3000);
+        }
     }
 }
 

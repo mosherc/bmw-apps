@@ -31,6 +31,7 @@ class SnowPhysics {
         this.rawLatG = 0;
         this.rawLongG = 0;
         this.rawSpeedKmh = 0;
+        this.speedKnown = false;
 
         this.smoothLatG = 0;
         this.smoothLongG = 0;
@@ -50,9 +51,13 @@ class SnowPhysics {
         if (typeof sig.gLong === 'number' && Number.isFinite(sig.gLong)) {
             this.rawLongG = clamp(sig.gLong, -2.5, 2.5);
         }
-        if (typeof sig.speedKmh === 'number' && Number.isFinite(sig.speedKmh)) {
+        const known = typeof sig.speedKmh === 'number' && Number.isFinite(sig.speedKmh);
+        if (known) {
             this.rawSpeedKmh = clamp(sig.speedKmh, 0, 320);
+            /* Smoothing up from 0 would read as parked for a moment while driving */
+            if (!this.speedKnown) this.smoothSpeedKmh = this.rawSpeedKmh;
         }
+        this.speedKnown = known;
     }
 
     /**
@@ -116,8 +121,9 @@ class SnowPhysics {
             velY: this.velY,
             latG: this.smoothLatG,
             longG: this.smoothLongG,
-            speedKmh: this.smoothSpeedKmh,
-            speedMph: this.smoothSpeedKmh * 0.621371,
+            /* null until the car reports a valid speed */
+            speedKmh: this.speedKnown ? this.smoothSpeedKmh : null,
+            speedMph: this.speedKnown ? this.smoothSpeedKmh * 0.621371 : null,
             windAngleDeg: angleDeg,
         };
     }

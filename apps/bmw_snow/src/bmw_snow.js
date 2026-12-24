@@ -34,7 +34,7 @@ const logger = logging.getSDKLogger();
 
 const STATE_NAME = 'ST_OnlineApps_BmwSnow';
 const PRESS_DEDUPE_MS = 350;
-const TICK_MS = 50;             /* 20 Hz physics & uniform updates */
+const TICK_MS = 33;             /* 30 Hz physics & uniform updates, matching the cluster's time_fps */
 const UI_REFRESH_MS = 400;      /* Live telemetry label refresh while screen is visible */
 
 const COMP = {
@@ -252,7 +252,8 @@ class BmwSnowApp extends OnlineApp {
         /* Always keep Cluster & HUD uniforms smoothly integrated */
         this._cluster.apply(this._cfg, snap, this._signals.isNight);
 
-        /* Update centre overlay daemon at 20 Hz while moving/turning, 2 Hz while parked */
+        /* The overlay moves the snow itself between updates: every tick while
+         * moving/turning, 2 Hz while parked (it calms the wind after 1.5 s of silence) */
         const activeMotion = Math.abs(snap.velX) > 0.02 || snap.speedKmh > 1.0;
         if (activeMotion || (now - this._lastCenterSent) >= 500) {
             this._sendCenter(snap, vp);
@@ -267,8 +268,6 @@ class BmwSnowApp extends OnlineApp {
             size: vp.size,
             opacity: vp.opacity,
             palette: vp.paletteIndex,
-            driftX: snap.driftX,
-            driftY: snap.driftY,
             velX: snap.velX,
             velY: snap.velY,
         });
@@ -473,7 +472,10 @@ class BmwSnowApp extends OnlineApp {
             this._center.requestStatus();
             this._render();
             if (!this._uiTimer) {
-                this._uiTimer = setInterval(() => this._renderLive(), UI_REFRESH_MS);
+                this._uiTimer = setInterval(() => {
+                    this._center.requestStatus();
+                    this._renderLive();
+                }, UI_REFRESH_MS);
             }
         } else if (this._uiTimer) {
             clearInterval(this._uiTimer);
@@ -523,7 +525,8 @@ class BmwSnowApp extends OnlineApp {
         if (!this._state || !this._visible || this._shutdownPromise) return;
         const snap = this._physics.snapshot();
         const dir = snap.windAngleDeg > 2 ? 'right' : (snap.windAngleDeg < -2 ? 'left' : 'straight');
-        const tel = 'Live: ' + Math.round(snap.speedMph) + ' mph | Lat ' + fmtSigned(snap.latG) +
+        const mph = snap.speedMph === null ? '--' : Math.round(snap.speedMph);
+        const tel = 'Live: ' + mph + ' mph | Lat ' + fmtSigned(snap.latG) +
             'g | Long ' + fmtSigned(snap.longG) + 'g | Wind ' + Math.abs(snap.windAngleDeg) + ' deg ' + dir;
         this._write(COMP.TELEMETRY, tel);
 
@@ -587,7 +590,7 @@ class BmwSnowApp extends OnlineApp {
 }
 
 const app = new BmwSnowApp();
-app._diag('calling app.start() v1.0.6');
+app._diag('calling app.start() v1.0.7');
 app.start().catch((err) => {
     app._diag('app.start() rejected: ' + (err && (err.stack || err.message || err)));
     logger.error('bmw_snow failed to start: ' + (err && err.message));
