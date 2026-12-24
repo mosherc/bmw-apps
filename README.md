@@ -24,8 +24,10 @@ G-force-reactive 60 fps falling snow across **all three BMW iDrive 7 (MGU) scree
 1. Make sure [MGU Store](https://github.com/robertnisipeanu/mgu-store) and `cluster-render` (from `robertnisipeanu/idrive-apps`) are installed on your iDrive 7 head unit.
 2. In MGU Store (car or phone page): **Settings → Sources**, add `mosherc/bmw-apps` (channel: **Releases**).
 3. Open **Snowfall** (`bmw_snow`) and press **Install** (the Store installs `bmw-snow-overlay` automatically).
-4. Restart the head unit via **Store → Settings → Restart head unit**.
+4. While parked, restart the head unit via **Store → Settings → Restart head unit**. Do this after every install **and every update**.
 5. Open **Apps → Snowfall** to customize screens, intensity, colors, and G-force strength.
+
+Until you restart after an update, the cluster and HUD snow can come and go or stop, and the Snowfall settings may not open. The centre-screen snow can keep running because it is a separate program.
 
 ## Browser Simulator (Preview on Mac/PC)
 
