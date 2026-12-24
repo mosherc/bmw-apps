@@ -34,7 +34,7 @@ void snow_state_defaults(snow_state *st) {
 void snow_state_advance(snow_state *st, float dt_s) {
     st->silent_s += dt_s;
     if (st->silent_s > SILENT_AFTER_S) {
-        float k = 1.0f - expf(-dt_s / CALM_TAU_S);
+        float k = dt_s / (CALM_TAU_S + dt_s); /* not expf: it needs glibc 2.27, the MGU has 2.22 */
         st->vel_x -= st->vel_x * k;
         st->vel_y += (SNOW_BASE_FALL - st->vel_y) * k;
     }
