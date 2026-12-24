@@ -5,8 +5,8 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { normalize, visualParams, isParked, hudOpacityFor, SettingsStore } = require('../apps/bmw_snow/src/settings.js');
-const { decodeLatG, decodeLongG, decodeSpeedKmh, decodeIsNight, decodeProfileId } = require('../apps/bmw_snow/src/signals.js');
+const { normalize, visualParams, isParked, hudOpacityFor, isFreezing, isSnowing, snowsNow, SettingsStore } = require('../apps/bmw_snow/src/settings.js');
+const { decodeLatG, decodeLongG, decodeSpeedKmh, decodeIsNight, decodeOutsideC, decodeWeather, decodeProfileId } = require('../apps/bmw_snow/src/signals.js');
 
 /* 1. Normalization clamps invalid values safely */
 const cfg = normalize({ clusterMode: 'bogus', opacityStep: 99, gSensStep: -5, palette: 'holiday' });
@@ -32,16 +32,42 @@ const subtleCfg = normalize({ enabled: true, hudMode: 'subtle', opacityStep: 8 }
 assert(hudOpacityFor(subtleCfg, false, false) > 0.25 && hudOpacityFor(subtleCfg, false, false) < 0.45);
 assert(hudOpacityFor(subtleCfg, false, true) < hudOpacityFor(subtleCfg, false, false), 'night should dim HUD snow');
 
+/* When to snow */
+assert.strictEqual(normalize({}).snowWhen, 'always', 'settings saved before this choice existed keep snowing');
+assert.strictEqual(normalize({ snowWhen: 'bogus' }).snowWhen, 'always');
+
+assert.strictEqual(isFreezing(0, false), true, 'freezing starts at 0 C');
+assert.strictEqual(isFreezing(0.5, false), false);
+assert.strictEqual(isFreezing(0.5, true), true, 'hovering just above 0 C does not flicker');
+assert.strictEqual(isFreezing(1, true), false, 'freezing ends at 1 C');
+assert.strictEqual(isFreezing(null, true), false, 'unknown temperature is never freezing');
+
+assert.strictEqual(isSnowing(null, 1000), false, 'never seen snow');
+assert.strictEqual(isSnowing(1000, 1000), true);
+assert.strictEqual(isSnowing(1000, 1119), true, 'a short gap in the readings does not stop the snow');
+assert.strictEqual(isSnowing(1000, 1120), false, 'two minutes without snow ends it');
+
+const freezingCfg = normalize({ snowWhen: 'freezing' });
+const snowingCfg = normalize({ snowWhen: 'snowing' });
+const outside = (freezing, snowing) => ({ freezing: freezing, snowing: snowing });
+assert.strictEqual(snowsNow(normalize({}), outside(false, false)), true);
+assert.strictEqual(snowsNow(freezingCfg, outside(false, true)), false);
+assert.strictEqual(snowsNow(freezingCfg, outside(true, false)), true);
+assert.strictEqual(snowsNow(snowingCfg, outside(true, false)), false, 'cold is not snow');
+assert.strictEqual(snowsNow(snowingCfg, outside(false, true)), true);
+assert.strictEqual(snowsNow(normalize({ enabled: false, snowWhen: 'freezing' }), outside(true, true)), false, 'Snowfall off always wins');
+
 /* 3. SettingsStore persistence roundtrip */
 const tmpFile = path.join(os.tmpdir(), 'bmw_snow_test_settings_' + process.pid + '.json');
 try {
     const store = new SettingsStore(tmpFile);
-    store.update({ palette: 'ice', intensity: 'blizzard', flipLat: true });
+    store.update({ palette: 'ice', intensity: 'blizzard', flipLat: true, snowWhen: 'freezing' });
     const store2 = new SettingsStore(tmpFile);
     const loaded = store2.load();
     assert.strictEqual(loaded.palette, 'ice');
     assert.strictEqual(loaded.intensity, 'blizzard');
     assert.strictEqual(loaded.flipLat, true);
+    assert.strictEqual(loaded.snowWhen, 'freezing');
 } finally {
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
 }
@@ -53,6 +79,14 @@ assert.strictEqual(decodeLatG({ lateralAccelerationCentreOfGravity: 65535 }), nu
 assert(Math.abs(decodeLongG({ longitudinalAccelerationCentreOfGravity: 32500 })) < 0.001);
 assert(Math.abs(decodeSpeedKmh({ speedVehicleCentreOfGravity: 6400 }) - 100) < 0.01, '6400 * 0.015625 = 100 km/h');
 assert.strictEqual(decodeSpeedKmh({ speedVehicleCentreOfGravity: 65535 }), null);
+assert.strictEqual(decodeOutsideC({ temperatureExterior: 80 }), 0, '80 * 0.5 - 40 = 0 C');
+assert.strictEqual(decodeOutsideC({ temperatureExterior: 255 }), null, '255 is no reading');
+assert.strictEqual(decodeWeather({ statusWeatherCamera: 1 }), 'SNOW');
+assert.strictEqual(decodeWeather({ statusWeatherCamera: 'SNOW' }), 'SNOW', 'the car may name the value or number it');
+assert.strictEqual(decodeWeather({ statusWeatherCamera: 0 }), 'RAIN');
+assert.strictEqual(decodeWeather({ statusWeatherCamera: 255 }), null, '255 is no reading');
+assert.strictEqual(decodeWeather({ statusWeatherCamera: 'UNKNOWN' }), null);
+assert.strictEqual(decodeWeather(undefined), null);
 assert.strictEqual(decodeIsNight({ dayNightChangeOver: 'NIGHT' }), true);
 assert.strictEqual(decodeIsNight({ dayNightChangeOver: 'DAY' }), false);
 

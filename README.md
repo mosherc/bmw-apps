@@ -17,6 +17,7 @@ G-force-reactive 60 fps falling snow across **all three BMW iDrive 7 (MGU) scree
 * **Live G-Force Sway (`CDS2`):** Turn **left** → snowflakes smoothly lean and sweep **to the right**; turn **right** → they sweep **to the left** (with critically-damped smoothing so potholes/bumps don't jitter, plus a *Swap left/right* toggle and 0–200% strength slider).
 * **Acceleration & Speed Wind (`Vehicle2` + `CDS2`):** Peaceful vertical drift while parked; accelerating and highway speeds smoothly increase wind rush and parallax streak.
 * **4-Layer 3D Depth & Color Palettes:** Classic White, Ice Blue, Cozy Warm, and Holiday Multi across 4 seamless parallax layers.
+* **When to Snow:** Always, only at or below freezing (the car's outside temperature), or only when it's snowing. That last one is **experimental**: it relies on the front camera recognising snow, so it needs no internet or location, but not every car may report it.
 * **Autostart on Boot:** Both the native center-screen overlay and the `bmw_snow` OAP app start automatically when the car wakes up.
 
 ## Install via MGU Store

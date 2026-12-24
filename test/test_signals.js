@@ -30,8 +30,8 @@ function fakeBuilders(step, failures, initialKmh) {
     return fake;
 }
 
-async function withSignals(fake, body) {
-    const signals = new CarSignals(fake, log, { retryMs: [5] });
+async function withSignals(fake, body, useLog) {
+    const signals = new CarSignals(fake, useLog || log, { retryMs: [5] });
     signals.start();
     try { await body(signals); } finally { signals.stop(); }
 }
@@ -61,6 +61,48 @@ async function main() {
         live.notify({ speedVehicleCentreOfGravity: 65535 });
         assert.strictEqual(signals.speedKmh, null, 'invalid speed must not be reported as the last speed');
     });
+
+    /* The outside temperature arrives, and an invalid reading clears it */
+    let notifyTemp = null;
+    const env = {
+        buildTypedProxy: (iface) => (iface !== 'de.bmw.infrastructure.EnvironmentalInformation' ? new Promise(() => {}) : Promise.resolve({
+            init: () => Promise.resolve(),
+            waitUntilAvailable: () => Promise.resolve(),
+            ExteriorTemperature: {
+                subscribe: (cb) => { notifyTemp = cb; return Promise.resolve(); },
+                getValue: () => Promise.reject(new Error('not readable')),
+            },
+        })),
+    };
+    await withSignals(env, async (signals) => {
+        await wait(20);
+        assert.strictEqual(signals.outsideC, null, 'temperature must start unknown');
+        notifyTemp({ temperatureExterior: 76 });
+        assert.strictEqual(signals.outsideC, -2);
+        notifyTemp({ temperatureExterior: 255 });
+        assert.strictEqual(signals.outsideC, null);
+    });
+
+    /* The weather arrives, a lost reading clears it, and only changes are logged */
+    let notifyWeather = null;
+    const camera = {
+        buildTypedProxy: (iface) => (iface !== 'de.bmw.environmentalmodel.environmentalconditions.Weather' ? new Promise(() => {}) : Promise.resolve({
+            init: () => Promise.resolve(),
+            waitUntilAvailable: () => Promise.resolve(),
+            RecognitionWeather: { subscribe: (cb) => { notifyWeather = cb; return Promise.resolve(); } },
+        })),
+    };
+    const logged = [];
+    await withSignals(camera, async (signals) => {
+        await wait(20);
+        assert.strictEqual(signals.weather, null, 'weather must start unknown');
+        notifyWeather({ statusWeatherCamera: 1, statusWeatherIntensityCamera: 2 });
+        notifyWeather({ statusWeatherCamera: 1, statusWeatherIntensityCamera: 3 });
+        assert.strictEqual(signals.weather, 'SNOW');
+        notifyWeather({ statusWeatherCamera: 255 });
+        assert.strictEqual(signals.weather, null);
+    }, { info: (m) => logged.push(m), warn() {} });
+    assert.strictEqual(logged.length, 2, 'one line per change: ' + logged.join(' / '));
 
     /* 4. stop() ends the retries */
     const stopped = fakeBuilders('build', Infinity, 0);

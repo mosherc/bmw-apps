@@ -6,6 +6,8 @@
  *  - CDS2: statusLateralAccelerationMassCenter, statusLongitudinalAccelerationMassCenter
  *  - Vehicle2: statusCarSpeed2
  *  - Vehicle: statusDayNightChangeOver
+ *  - EnvironmentalInformation: ExteriorTemperature
+ *  - Weather: RecognitionWeather (what the front camera sees)
  */
 
 const EventEmitter = require('events');
@@ -17,6 +19,8 @@ const SESSION_FIELD = 'currentUserAccountReference';
 const SESSION_EVENT = 'currentUserOnChange';
 /* Waits between setup attempts for a signal, the last one repeated */
 const RETRY_MS = [1000, 2000, 5000, 15000, 30000];
+/* statusWeatherCamera by number; 255 is no reading */
+const WEATHER = ['RAIN', 'SNOW', 'FOG', 'GLARE', 'CLEAR'];
 const PROFILE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:@+={}-]{0,127}$/;
 
 function decodeProfileId(msg) {
@@ -41,6 +45,16 @@ function decodeLongG(msg) {
 
 function decodeSpeedKmh(msg) {
     return scaleRaw(msg && msg.speedVehicleCentreOfGravity, 0.015625, 0, 65535);
+}
+
+function decodeOutsideC(msg) {
+    return scaleRaw(msg && msg.temperatureExterior, 0.5, -40, 255);
+}
+
+function decodeWeather(msg) {
+    const raw = msg && msg.statusWeatherCamera;
+    const name = typeof raw === 'number' ? WEATHER[raw] : raw;
+    return WEATHER.indexOf(name) >= 0 ? name : null;
 }
 
 function decodeIsNight(msg) {
@@ -71,6 +85,8 @@ class CarSignals extends EventEmitter {
         this.gLat = 0;
         this.gLong = 0;
         this.speedKmh = null;   /* null: unknown, which is not the same as parked */
+        this.outsideC = null;   /* null: unknown */
+        this.weather = null;    /* null: unknown, else one of WEATHER */
         this.isNight = false;
         this.profileId = null;
     }
@@ -103,6 +119,14 @@ class CarSignals extends EventEmitter {
                 if (n !== null) this.isNight = n;
             },
         });
+
+        this._watch('de.bmw.infrastructure.EnvironmentalInformation', {
+            ExteriorTemperature: (v) => { this.outsideC = decodeOutsideC(v); },
+        }, () => { this.outsideC = null; });
+
+        this._watch('de.bmw.environmentalmodel.environmentalconditions.Weather', {
+            RecognitionWeather: (v) => this._setWeather(decodeWeather(v)),
+        }, () => this._setWeather(null));
 
         this._connect(SESSION_IFACE, SESSION_INSTANCE, (proxy) => this._followProfile(proxy));
     }
@@ -187,6 +211,12 @@ class CarSignals extends EventEmitter {
         this._connect(iface, '1', followAll, onLost);
     }
 
+    _setWeather(weather) {
+        if (weather === this.weather) return;
+        this.weather = weather;
+        this._log.info('bmw_snow: weather outside -> ' + (weather || 'unknown'));
+    }
+
     _handleProfile(raw) {
         const id = decodeProfileId(raw);
         if (!id || id === this.profileId) return;
@@ -225,6 +255,8 @@ module.exports = {
     decodeLongG,
     decodeSpeedKmh,
     decodeIsNight,
+    decodeOutsideC,
+    decodeWeather,
     decodeProfileId,
     CarSignals,
 };

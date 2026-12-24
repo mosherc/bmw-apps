@@ -17,12 +17,16 @@ const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 
 const {
+    SNOW_WHEN,
     CLUSTER_MODES,
     HUD_MODES,
     INTENSITIES,
     PALETTES,
     FLAKE_SIZES,
     visualParams,
+    isFreezing,
+    isSnowing,
+    snowsNow,
     SettingsStore,
 } = require('./settings.js');
 const { SnowPhysics } = require('./physics.js');
@@ -40,6 +44,8 @@ const UI_REFRESH_MS = 400;      /* Live telemetry label refresh while screen is 
 const COMP = {
     HEAD_SCREENS: 'snowHeadScreens',
     ENABLED: 'snowEnabled',
+    SNOW_WHEN: 'snowWhen',
+    SNOW_WHEN_STATUS: 'snowWhenStatus',
     SYNC_PROFILES: 'snowSyncProfiles',
     CENTER: 'snowCenter',
     CLUSTER: 'snowCluster',
@@ -61,6 +67,10 @@ const COMP = {
 function fmtSigned(n) {
     const v = Number(n) || 0;
     return (v >= 0 ? '+' : '') + v.toFixed(2);
+}
+
+function fmtOutside(c) {
+    return c + ' \u00b0C (' + Math.round(c * 9 / 5 + 32) + ' \u00b0F) outside';
 }
 
 class BmwSnowApp extends OnlineApp {
@@ -103,6 +113,9 @@ class BmwSnowApp extends OnlineApp {
         this._uiTimer = null;
         this._lastTickMs = Date.now();
         this._lastCenterSent = 0;
+        this._outside = { freezing: false, snowing: false };
+        this._lastSnowS = null;
+        this._snowing = false;
 
         this._cluster.on('change', () => {
             this._diag('cluster change: connected=' + this._cluster.connected +
@@ -247,7 +260,9 @@ class BmwSnowApp extends OnlineApp {
             speedWind: this._cfg.speedWind,
         });
 
-        if (!this._cfg.enabled) return;
+        this._updateOutside();
+        if (snowsNow(this._cfg, this._outside) !== this._snowing) this._pushAll(true);
+        if (!this._snowing) return;
 
         /* Always keep Cluster & HUD uniforms smoothly integrated */
         this._cluster.apply(this._cfg, snap, this._signals.isNight);
@@ -261,9 +276,16 @@ class BmwSnowApp extends OnlineApp {
         }
     }
 
+    _updateOutside() {
+        const nowS = process.uptime();
+        if (this._signals.weather === 'SNOW') this._lastSnowS = nowS;
+        this._outside.freezing = isFreezing(this._signals.outsideC, this._outside.freezing);
+        this._outside.snowing = isSnowing(this._lastSnowS, nowS);
+    }
+
     _sendCenter(snap, vp) {
         this._center.sendState({
-            enabled: !!(this._cfg.enabled && this._cfg.centerEnabled),
+            enabled: this._snowing && this._cfg.centerEnabled,
             density: vp.density,
             size: vp.size,
             opacity: vp.opacity,
@@ -276,7 +298,8 @@ class BmwSnowApp extends OnlineApp {
     _pushAll(forceCenter) {
         const vp = visualParams(this._cfg);
         const snap = this._physics.snapshot();
-        this._cluster.apply(this._cfg, snap, this._signals.isNight);
+        this._snowing = snowsNow(this._cfg, this._outside);
+        this._cluster.apply(Object.assign({}, this._cfg, { enabled: this._snowing }), snap, this._signals.isNight);
         if (forceCenter) {
             this._sendCenter(snap, vp);
             this._lastCenterSent = Date.now();
@@ -329,6 +352,7 @@ class BmwSnowApp extends OnlineApp {
         this._bindCheck(COMP.FLIP_LAT, () => this._updateCfg({ flipLat: !this._cfg.flipLat }));
         this._bindCheck(COMP.SPEED_WIND, () => this._updateCfg({ speedWind: !this._cfg.speedWind }));
 
+        this._bindDropdown(COMP.SNOW_WHEN, SNOW_WHEN, (v) => this._updateCfg({ snowWhen: v }));
         this._bindDropdown(COMP.CLUSTER, CLUSTER_MODES, (v) => this._updateCfg({ clusterMode: v }));
         this._bindDropdown(COMP.HUD, HUD_MODES, (v) => this._updateCfg({ hudMode: v }));
         this._bindDropdown(COMP.INTENSITY, INTENSITIES, (v) => this._updateCfg({ intensity: v }));
@@ -521,6 +545,33 @@ class BmwSnowApp extends OnlineApp {
         }
     }
 
+    _setShown(name, shown) {
+        const key = 'shown:' + name;
+        if (this._written[key] !== shown) {
+            this._written[key] = shown;
+            Promise.resolve(this._components[name].setProperty('Visible', shown ? 1 : 0, 'UInt')).catch(() => {});
+        }
+    }
+
+    _renderSnowWhen() {
+        const explain = this._cfg.enabled && this._cfg.snowWhen !== 'always';
+        this._setShown(COMP.SNOW_WHEN_STATUS, explain);
+        if (!explain) return;
+        this._write(COMP.SNOW_WHEN_STATUS,
+            this._cfg.snowWhen === 'freezing' ? this._freezingStatus() : this._snowingStatus());
+    }
+
+    _freezingStatus() {
+        const outsideC = this._signals.outsideC;
+        return (this._snowing ? 'Snowing: ' : 'Waiting: ') +
+            (outsideC === null ? 'no outside temperature' : fmtOutside(outsideC));
+    }
+
+    _snowingStatus() {
+        if (this._snowing) return 'Snowing outside';
+        return this._signals.weather === null ? "Waiting: can't tell if it's snowing" : 'Waiting: no snow detected';
+    }
+
     _renderLive() {
         if (!this._state || !this._visible || this._shutdownPromise) return;
         const snap = this._physics.snapshot();
@@ -529,6 +580,7 @@ class BmwSnowApp extends OnlineApp {
         const tel = 'Live: ' + mph + ' mph | Lat ' + fmtSigned(snap.latG) +
             'g | Long ' + fmtSigned(snap.longG) + 'g | Wind ' + Math.abs(snap.windAngleDeg) + ' deg ' + dir;
         this._write(COMP.TELEMETRY, tel);
+        this._renderSnowWhen();
 
         const ctr = !this._center.connected
             ? 'not installed'
@@ -551,6 +603,7 @@ class BmwSnowApp extends OnlineApp {
         this._setSelected(COMP.FLIP_LAT, c.flipLat);
         this._setSelected(COMP.SPEED_WIND, c.speedWind);
 
+        this._writeCell(COMP.SNOW_WHEN, 'SelectedItem', Math.max(0, SNOW_WHEN.indexOf(c.snowWhen)), 'UInt', null);
         this._writeCell(COMP.CLUSTER, 'SelectedItem', Math.max(0, CLUSTER_MODES.indexOf(c.clusterMode)), 'UInt', null);
         this._writeCell(COMP.HUD, 'SelectedItem', Math.max(0, HUD_MODES.indexOf(c.hudMode)), 'UInt', null);
         this._writeCell(COMP.INTENSITY, 'SelectedItem', Math.max(0, INTENSITIES.indexOf(c.intensity)), 'UInt', null);
@@ -565,7 +618,7 @@ class BmwSnowApp extends OnlineApp {
         this._writeCell(COMP.GSENS, 'TextDescription', 'G-Force Strength: ' + gsPct + '%', 'Text', 0);
         this._writeCell(COMP.GSENS, 'Value', c.gSensStep, 'SInt', 0);
 
-        [COMP.CENTER, COMP.CLUSTER, COMP.HUD, COMP.INTENSITY, COMP.PALETTE,
+        [COMP.SNOW_WHEN, COMP.CENTER, COMP.CLUSTER, COMP.HUD, COMP.INTENSITY, COMP.PALETTE,
             COMP.FLAKE_SIZE, COMP.OPACITY, COMP.GFORCE, COMP.SPEED_WIND]
             .forEach((n) => this._setEnabled(n, on));
         this._setEnabled(COMP.GSENS, on && c.gForceEnabled);
@@ -590,7 +643,7 @@ class BmwSnowApp extends OnlineApp {
 }
 
 const app = new BmwSnowApp();
-app._diag('calling app.start() v1.0.8');
+app._diag('calling app.start() v1.0.9');
 app.start().catch((err) => {
     app._diag('app.start() rejected: ' + (err && (err.stack || err.message || err)));
     logger.error('bmw_snow failed to start: ' + (err && err.message));

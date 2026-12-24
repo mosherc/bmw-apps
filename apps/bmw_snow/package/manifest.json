@@ -44,6 +44,12 @@
     },
     "de.bmw.infotainment.vehicle.Vehicle": "*",
     "de.bmw.infrastructure.EnvironmentalInformation": "*",
+    "de.bmw.environmentalmodel.environmentalconditions.Weather": {
+      "instances": ["1"],
+      "attributes": {
+        "RecognitionWeather": "s"
+      }
+    },
     "de.bmw.infotainment.personalization.SessionManager": {
       "instances": "*",
       "attributes": "*",

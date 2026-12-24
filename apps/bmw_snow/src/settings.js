@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 
+const SNOW_WHEN = ['always', 'freezing', 'snowing'];
 const CLUSTER_MODES = ['panel', 'map', 'off'];
 const HUD_MODES = ['off', 'parked', 'subtle', 'on'];
 const INTENSITIES = ['gentle', 'steady', 'blizzard'];
@@ -26,6 +27,7 @@ const SIZE_MULTIPLIER = {
 
 const DEFAULTS = {
     enabled: true,
+    snowWhen: 'always',
     centerEnabled: true,
     clusterMode: 'panel',
     hudMode: 'parked',
@@ -54,6 +56,7 @@ function normalize(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     return {
         enabled: src.enabled !== undefined ? !!src.enabled : DEFAULTS.enabled,
+        snowWhen: SNOW_WHEN.indexOf(src.snowWhen) >= 0 ? src.snowWhen : DEFAULTS.snowWhen,
         centerEnabled: src.centerEnabled !== undefined ? !!src.centerEnabled : DEFAULTS.centerEnabled,
         clusterMode: CLUSTER_MODES.indexOf(src.clusterMode) >= 0 ? src.clusterMode : DEFAULTS.clusterMode,
         hudMode: HUD_MODES.indexOf(src.hudMode) >= 0 ? src.hudMode : DEFAULTS.hudMode,
@@ -87,6 +90,31 @@ const PARKED_ENTER_KMH = 0.5;
 function isParked(speedKmh, wasParked) {
     if (speedKmh === null) return false;
     return speedKmh <= (wasParked ? PARKED_EXIT_KMH : PARKED_ENTER_KMH);
+}
+
+/* Freezing starts at 0 C and lasts until 1 C, so hovering at the edge does not
+ * turn the snow on and off. */
+const FREEZING_ENTER_C = 0;
+const FREEZING_EXIT_C = 1;
+
+/* outsideC null: unknown, which must never count as freezing. */
+function isFreezing(outsideC, wasFreezing) {
+    if (outsideC === null) return false;
+    return outsideC <= FREEZING_ENTER_C || (wasFreezing && outsideC < FREEZING_EXIT_C);
+}
+
+/* It counts as snowing for this long after the last snow reading, so a gap in
+ * the readings (a red light, an underpass) does not stop the snow. */
+const SNOWING_HOLD_S = 120;
+
+/* lastSnowS null: no snow seen yet. Both times are seconds on one clock. */
+function isSnowing(lastSnowS, nowS) {
+    return lastSnowS !== null && nowS - lastSnowS < SNOWING_HOLD_S;
+}
+
+/* outside: { freezing, snowing } */
+function snowsNow(cfg, outside) {
+    return cfg.enabled && (cfg.snowWhen === 'always' || outside[cfg.snowWhen]);
 }
 
 function hudOpacityFor(cfg, parked, isNight) {
@@ -252,6 +280,7 @@ class SettingsStore {
 }
 
 module.exports = {
+    SNOW_WHEN,
     CLUSTER_MODES,
     HUD_MODES,
     INTENSITIES,
@@ -263,6 +292,9 @@ module.exports = {
     normalize,
     visualParams,
     isParked,
+    isFreezing,
+    isSnowing,
+    snowsNow,
     hudOpacityFor,
     SettingsStore,
 };

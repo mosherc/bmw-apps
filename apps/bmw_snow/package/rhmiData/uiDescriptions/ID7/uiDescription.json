@@ -23,6 +23,26 @@
           "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
           "rows": [{ "Text": { "value": "Snowfall enabled", "type": "Text" }, "eParam_RowSelected": { "value": true, "type": "Bool" } }]
         },
+        "27": {
+          "type": "dropDownMenu",
+          "name": "snowWhen",
+          "properties": { "Visible": { "value": 1, "type": "UInt" }, "Focusable": { "value": 3, "type": "UInt" } },
+          "cells": {
+            "HeaderText": { "value": "When to snow", "type": "Text" },
+            "SelectedItem": { "value": 0, "type": "UInt" }
+          },
+          "rows": [
+            { "ItemText": { "value": "Always", "type": "Text" } },
+            { "ItemText": { "value": "At or below freezing", "type": "Text" } },
+            { "ItemText": { "value": "When it's snowing (Experimental)", "type": "Text" } }
+          ]
+        },
+        "28": {
+          "type": "label",
+          "name": "snowWhenStatus",
+          "properties": { "Visible": { "value": 0, "type": "UInt" }, "Focusable": { "value": 0, "type": "UInt" } },
+          "rows": [{ "Text": { "value": "Waiting: no outside temperature", "type": "Text" } }]
+        },
         "26": {
           "type": "checkBox",
           "name": "snowSyncProfiles",
